@@ -1,14 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
+  DONE_LIMIT,
   PRESETS,
   assignStatus,
+  cardBadge,
   cardNote,
   columnFor,
   dropTarget,
   moveColumn,
+  primaryAction,
   reasonIsError,
   removeColumn,
   statusBadge,
+  visibleCards,
 } from "./columns";
 
 const columns = [...PRESETS.Simple, { name: "Later", statuses: [] }].map((c, i) => ({
@@ -97,4 +101,42 @@ test("Given queued work that cannot start, then the card says why", () => {
   );
   expect(cardNote({ status: "todo", reason: "waiting for a team", blocked: "" })).toBe("waiting for a team");
   expect(cardNote({ status: "done", reason: "merged", blocked: "" })).toBe("");
+});
+
+describe("board cards", () => {
+  test("Given a failed card that can be approved, then it does not claim to wait for approval", () => {
+    const failed = { status: "needs_human" as const, actions: ["retry" as const, "approve" as const] };
+    expect(statusBadge(failed).text).toBe("Needs you");
+    expect(primaryAction(failed.actions)).toBe("retry");
+  });
+
+  test("Given a column that names the status, then the card has no status badge", () => {
+    expect(cardBadge({ status: "todo", actions: ["process"] }, { statuses: ["todo"] })).toBeNull();
+    expect(cardBadge({ status: "needs_human", actions: [] }, { statuses: ["needs_human"] })).toBeNull();
+  });
+
+  test("Given a custom column or a waiting review, then the card keeps the badge", () => {
+    const simple = { statuses: ["in_progress" as const, "review" as const] };
+    expect(cardBadge({ status: "in_progress", actions: [] }, simple)?.text).toBe("In Progress");
+    expect(cardBadge({ status: "todo", actions: [] }, { statuses: [] })?.text).toBe("Todo");
+    expect(cardBadge({ status: "review", actions: ["approve"] }, { statuses: ["review"] })?.waiting).toBe(true);
+    expect(cardBadge({ status: "review", actions: [] }, { statuses: ["review"] })?.text).toBe("Waiting for review");
+  });
+
+  test("Given only cancel and send back, then no action is primary", () => {
+    expect(primaryAction(["cancel", "send-back"])).toBeUndefined();
+    expect(primaryAction([])).toBeUndefined();
+  });
+
+  test("Given a long Done column, then only the latest cards show until all are asked for", () => {
+    const cards = Array.from({ length: DONE_LIMIT + 1 }, (_, i) => ({
+      updated_at: `2027-01-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
+    }));
+    const done = { statuses: ["done" as const] };
+    expect(visibleCards(cards, done, false)).toHaveLength(DONE_LIMIT);
+    expect(visibleCards(cards, done, false)[0]).toBe(cards[DONE_LIMIT]!);
+    expect(visibleCards(cards, done, true)).toHaveLength(cards.length);
+    expect(visibleCards(cards, { statuses: ["todo"] }, false)).toBe(cards);
+    expect(visibleCards([], done, false)).toEqual([]);
+  });
 });

@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import {
   columnFor,
   dropTarget,
   matchesCard,
+  visibleCards,
 } from "@/features/board/columns";
 import { useItems } from "@/features/board/useItems";
 import { listColumns, listProjects } from "@/features/projects/api";
@@ -66,6 +68,7 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
   const action = useAction();
   const dragged = useRef<number | null>(null);
   const query = useSearchParams()[0].get("q") ?? "";
+  const [allDone, setAllDone] = useState(false);
 
   if (!columns.data || !items) return <Loading error={columns.error ?? itemsError} />;
   const layout = columns.data;
@@ -88,11 +91,14 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
           Cards matching “{query}”: {items.filter((i) => matchesCard(i, query)).length}
         </p>
       )}
-      <div className="flex items-start gap-4 overflow-x-auto pb-2">
+      <Scroller>
         {layout.map((column) => {
-          const cards = items.filter(
+          const matching = items.filter(
             (i) => columnFor(i, layout)?.id === column.id && matchesCard(i, query),
           );
+          // A search must show every hit, however old.
+          const cards = visibleCards(matching, column, allDone || query !== "");
+          const hidden = matching.length - cards.length;
           const status = column.statuses[0];
           const tone = status && TONE_CLASSES[STATUS_TONE[status]];
           return (
@@ -100,7 +106,7 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
               key={column.id}
               aria-label={column.name}
               className={cn(
-                "flex min-h-64 w-72 shrink-0 flex-col gap-3 rounded-xl p-3",
+                "flex min-h-0 snap-start flex-col gap-2 rounded-xl p-2",
                 tone?.soft ?? "bg-muted",
               )}
               onDragOver={(e) => e.preventDefault()}
@@ -109,29 +115,83 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
                 drop(column);
               }}
             >
-              <h2 className="flex items-center gap-2 px-1 text-sm font-semibold">
+              <h2 className="flex items-center gap-2 px-1 pt-1 text-sm font-semibold">
                 <span className={cn("size-2 rounded-full", tone?.dot ?? "bg-muted-foreground")} aria-hidden />
-                {column.name}
-                <Badge variant="outline" className="bg-card">{cards.length}</Badge>
+                <span className="truncate" title={column.name}>{column.name}</span>
+                <Badge variant="outline" className="bg-card">{matching.length}</Badge>
               </h2>
-              {cards.map((card) => (
-                <div
-                  key={card.id}
-                  onDragStart={() => {
-                    dragged.current = card.id;
-                  }}
-                >
-                  <ItemCard
-                    item={card}
-                    project={projectId === null ? names.get(card.project_id) : undefined}
-                    draggable={projectId !== null && card.status === "todo"}
-                    onChange={apply}
-                  />
-                </div>
-              ))}
+              <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-0.5 [scrollbar-width:thin]">
+                {cards.map((card) => (
+                  <div
+                    key={card.id}
+                    onDragStart={() => {
+                      dragged.current = card.id;
+                    }}
+                  >
+                    <ItemCard
+                      item={card}
+                      column={column}
+                      project={projectId === null ? names.get(card.project_id) : undefined}
+                      draggable={projectId !== null && card.status === "todo"}
+                      onChange={apply}
+                    />
+                  </div>
+                ))}
+                {(hidden > 0 || (allDone && column.statuses.join() === "done")) && (
+                  <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setAllDone(!allDone)}>
+                    {hidden > 0 ? `Show all ${matching.length}` : "Show fewer"}
+                  </Button>
+                )}
+              </div>
             </section>
           );
         })}
+      </Scroller>
+    </div>
+  );
+}
+
+/** Columns share the width and only scroll sideways, with buttons, when they cannot fit. */
+function Scroller({ children }: { children: ReactNode }) {
+  const node = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = node.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  }, []);
+  useEffect(() => {
+    if (!node.current) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node.current);
+    return () => observer.disconnect();
+  }, [measure]);
+  const scroll = (by: -1 | 1) =>
+    node.current?.scrollBy({ left: by * node.current.clientWidth * 0.8, behavior: "smooth" });
+
+  return (
+    <div className="flex h-[calc(100dvh-13rem)] min-h-96 flex-col gap-2">
+      {(more.left || more.right) && (
+        <div className="flex items-center justify-end gap-2">
+          <span className="text-xs text-muted-foreground">More columns</span>
+          <Button variant="outline" size="icon" className="size-8" aria-label="Scroll columns left"
+            disabled={!more.left} onClick={() => scroll(-1)}>
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button variant="outline" size="icon" className="size-8" aria-label="Scroll columns right"
+            disabled={!more.right} onClick={() => scroll(1)}>
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      )}
+      <div
+        ref={node}
+        onScroll={measure}
+        className="grid min-h-0 flex-1 snap-x snap-proximity grid-flow-col grid-rows-1 auto-cols-[85%] gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] sm:auto-cols-[minmax(11rem,1fr)]"
+      >
+        {children}
       </div>
     </div>
   );

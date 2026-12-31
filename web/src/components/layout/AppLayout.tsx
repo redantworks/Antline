@@ -107,9 +107,12 @@ export function AppLayout() {
   const [menu, setMenu] = useState(false);
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-card p-4 lg:flex">
-        <Brand />
-        <Nav />
+      {/* The column is as tall as the page; its content stays in view. */}
+      <aside className="hidden w-60 shrink-0 border-r bg-card lg:block">
+        <div className="sticky top-0 flex max-h-screen flex-col gap-6 overflow-y-auto p-4">
+          <Brand />
+          <Nav />
+        </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2 border-b bg-card px-4 py-3 sm:gap-3 lg:px-8">

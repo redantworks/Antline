@@ -107,16 +107,27 @@ export function Choice<T extends string>(props: {
 }
 
 export function Confirm(props: {
-  trigger: ReactNode;
+  /** Without a trigger the caller drives `open`, e.g. from a menu. */
+  trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (e: Event) => void;
   title: string;
   description: string;
   action: string;
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{props.trigger}</AlertDialogTrigger>
-      <AlertDialogContent>
+    <AlertDialog
+      {...(props.open !== undefined && { open: props.open })}
+      {...(props.onOpenChange && { onOpenChange: props.onOpenChange })}
+    >
+      {props.trigger !== undefined && (
+        <AlertDialogTrigger asChild>{props.trigger}</AlertDialogTrigger>
+      )}
+      <AlertDialogContent
+        {...(props.onCloseAutoFocus && { onCloseAutoFocus: props.onCloseAutoFocus })}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{props.title}</AlertDialogTitle>
           <AlertDialogDescription>{props.description}</AlertDialogDescription>

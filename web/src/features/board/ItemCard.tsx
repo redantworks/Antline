@@ -3,10 +3,10 @@ import { ExternalLink } from "lucide-react";
 import { Avatar, AvatarFallback, initials } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ItemActions } from "@/features/board/ItemActions";
-import { STATUS_TONE, cardNote, statusBadge } from "@/features/board/columns";
+import { CardActions } from "@/features/board/ItemActions";
+import { STATUS_TONE, cardBadge, cardNote, statusBadge } from "@/features/board/columns";
 import { label, money } from "@/lib/format";
-import type { Item } from "@/lib/types";
+import type { Column, Item } from "@/lib/types";
 
 export function ItemBadges({ item }: { item: Item }) {
   const status = statusBadge(item);
@@ -19,20 +19,20 @@ export function ItemBadges({ item }: { item: Item }) {
   );
 }
 
-export function GitHubLinks({ item }: { item: Item }) {
-  const links = [{ url: item.url, text: `#${item.number}` }];
+export function GitHubLinks({ item, compact }: { item: Item; compact?: boolean }) {
+  const links = [{ url: item.url, text: `${compact && item.kind === "pr" ? "PR " : ""}#${item.number}` }];
   if (item.pr_number > 0 && item.kind === "issue") {
     links.push({ url: item.pr_url, text: `PR #${item.pr_number}` });
   }
   return (
-    <span className="flex gap-3">
+    <span className={compact ? "flex shrink-0 gap-2" : "flex gap-3"}>
       {/* URLs come from outside: only real web links become anchors. */}
       {links.map((l) =>
         l.url.startsWith("https://") ? (
           <a key={l.text} href={l.url} target="_blank" rel="noreferrer"
             className="flex items-center gap-1 text-primary underline-offset-4 hover:underline">
             {l.text}
-            <ExternalLink className="size-3" aria-hidden />
+            {!compact && <ExternalLink className="size-3" aria-hidden />}
           </a>
         ) : (
           <span key={l.text}>{l.text}</span>
@@ -44,11 +44,15 @@ export function GitHubLinks({ item }: { item: Item }) {
 
 export function ItemCard(props: {
   item: Item;
+  column: Column;
   project?: string | undefined;
   draggable: boolean;
   onChange: (i: Item) => void;
 }) {
   const { item } = props;
+  const status = cardBadge(item, props.column);
+  const failure = item.status === "needs_human" ? item.reason : "";
+  const note = cardNote(item);
   return (
     <Card
       draggable={props.draggable}
@@ -58,39 +62,45 @@ export function ItemCard(props: {
       }}
       className={props.draggable ? "cursor-grab" : undefined}
     >
-      <CardHeader className="gap-2 p-4">
+      <CardHeader className="gap-1 p-3 pb-2">
         <CardTitle className="text-sm font-semibold leading-snug">
-          <Link to={`/items/${item.id}`} className="break-words hover:underline">
+          <Link to={`/items/${item.id}`} title={item.title} className="line-clamp-2 break-words hover:underline">
             {item.title || "(no title)"}
           </Link>
         </CardTitle>
-        <ItemBadges item={item} />
       </CardHeader>
-      <CardContent className="flex flex-col gap-2 p-4 pt-0 text-xs">
-        {props.project && <p className="text-muted-foreground">{props.project}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <GitHubLinks item={item} />
-          <span className="flex items-center gap-2 text-muted-foreground">
+      <CardContent className="flex flex-col gap-2 p-3 pt-0 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+          {props.project && (
+            <span className="min-w-14 max-w-fit flex-1 truncate" title={props.project}>
+              {props.project.split("/").pop()}
+            </span>
+          )}
+          <GitHubLinks item={item} compact />
+          <span className="ml-auto flex shrink-0 items-center gap-2">
             {item.cost_usd !== null && <span>{money(item.cost_usd)}</span>}
-            {item.agent ? (
-              <span className="flex items-center gap-1.5">
-                <Avatar className="size-6" aria-hidden>
+            {item.agent && (
+              <span className="flex" title={item.agent.name}>
+                <Avatar className="size-5" aria-hidden>
                   <AvatarFallback className="bg-agent-soft text-xs text-agent-ink">
                     {initials(item.agent.name)}
                   </AvatarFallback>
                 </Avatar>
-                {item.agent.name}
+                <span className="sr-only">Agent: {item.agent.name}</span>
               </span>
-            ) : (
-              "No agent"
             )}
           </span>
         </div>
-        {item.reason && item.status === "needs_human" && (
-          <p className="break-words text-destructive">{item.reason}</p>
+        {failure && (
+          <p className="line-clamp-2 break-words text-destructive" title={failure}>{failure}</p>
         )}
-        {cardNote(item) && <p className="break-words text-muted-foreground">{cardNote(item)}</p>}
-        <ItemActions item={item} onChange={props.onChange} />
+        {note && <p className="line-clamp-2 break-words text-muted-foreground" title={note}>{note}</p>}
+        <CardActions item={item} onChange={props.onChange}>
+          {item.type && <Badge variant="outline">{label(item.type)}</Badge>}
+          {status && (
+            <Badge variant={status.waiting ? "needs" : STATUS_TONE[item.status]}>{status.text}</Badge>
+          )}
+        </CardActions>
       </CardContent>
     </Card>
   );

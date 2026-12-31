@@ -55,10 +55,38 @@ export function statusBadge(item: Pick<Item, "status" | "actions">): {
   text: string;
   waiting: boolean;
 } {
-  if (item.actions.includes("approve")) return { text: "Waiting for your approval", waiting: true };
+  // A failed card can still be approved, but approval is not what it waits for.
   if (item.status === "needs_human") return { text: "Needs you", waiting: true };
+  if (item.actions.includes("approve")) return { text: "Waiting for your approval", waiting: true };
   if (item.status === "review") return { text: "Waiting for review", waiting: false };
   return { text: STATUS_NAMES[item.status], waiting: false };
+}
+
+/** The status badge of a board card, or null when its column already says it. */
+export function cardBadge(
+  item: Pick<Item, "status" | "actions">,
+  column: Pick<Column, "statuses">,
+): ReturnType<typeof statusBadge> | null {
+  const saysIt = column.statuses.length === 1 && column.statuses[0] === item.status;
+  return saysIt && item.status !== "review" ? null : statusBadge(item);
+}
+
+/** A failed card is retried first, even when it could also be approved. */
+export function primaryAction(actions: Item["actions"]): Item["actions"][number] | undefined {
+  return (["retry", "process", "approve"] as const).find((a) => actions.includes(a));
+}
+
+export const DONE_LIMIT = 10;
+
+/** A column of finished cards only grows, so it shows the latest ones. */
+export function visibleCards<T extends Pick<Item, "updated_at">>(
+  cards: T[],
+  column: Pick<Column, "statuses">,
+  showAll: boolean,
+): T[] {
+  if (column.statuses.length !== 1 || column.statuses[0] !== "done") return cards;
+  const latest = [...cards].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  return showAll ? latest : latest.slice(0, DONE_LIMIT);
 }
 
 /** Why nothing is happening on a card that is not an error. */
