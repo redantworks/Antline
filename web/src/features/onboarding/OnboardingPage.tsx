@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
 import { TeamPanel } from "@/features/agents/TeamPanel";
 import { AddProject } from "@/features/projects/AddProject";
 import { VerifyForm } from "@/features/projects/VerifyForm";
+import { addPath, addPending } from "@/features/projects/addIntent";
 import { listProjects } from "@/features/projects/api";
 import { GitHubPanel } from "@/features/settings/GitHubPanel";
 import { getConnection } from "@/features/settings/api";
@@ -47,6 +48,9 @@ export function OnboardingPage() {
   const { projectId, setProjectId } = useProjectParam();
   const [params] = useSearchParams();
 
+  if (addPending()) {
+    return <Navigate to={addPath(params.get("install") === "requested")} replace />;
+  }
   if (!connection.data || !projects.data) {
     return <Loading error={connection.error ?? projects.error} />;
   }

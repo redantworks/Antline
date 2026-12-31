@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Choice, ErrorAlert, Field, Loading } from "@/components/common";
 import { createProject, listAccounts, listRepos } from "@/features/projects/api";
@@ -10,11 +10,22 @@ import type { Account, Project } from "@/lib/types";
 export function AddProject(props: {
   projects: Project[];
   onAdded: (p: Project) => void;
+  /** Called when the user leaves for GitHub. */
+  onLeave?: () => void;
+  /** Shown under the error when the accounts cannot be listed. */
+  errorAction?: ReactNode;
 }) {
   const accounts = useLoad("accounts", listAccounts);
   const [installation, setInstallation] = useState("");
 
-  if (!accounts.data) return <Loading error={accounts.error} />;
+  if (!accounts.data) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Loading error={accounts.error} />
+        {accounts.error && props.errorAction}
+      </div>
+    );
+  }
   const selected = accounts.data.find((a) => String(a.installation_id) === installation);
 
   return (
@@ -35,7 +46,7 @@ export function AddProject(props: {
               />
             </div>
             <Button asChild variant="outline">
-              <a href={`${API}/github/install`}>Add organization</a>
+              <a href={`${API}/github/install`} onClick={props.onLeave}>Add organization</a>
             </Button>
           </div>
         )}
@@ -44,7 +55,12 @@ export function AddProject(props: {
         <ErrorAlert error={`The GitHub App is suspended on ${selected.login}.`} />
       )}
       {selected && !selected.suspended && (
-        <Repositories key={selected.installation_id} account={selected} {...props} />
+        <Repositories
+          key={selected.installation_id}
+          account={selected}
+          projects={props.projects}
+          onAdded={props.onAdded}
+        />
       )}
     </div>
   );

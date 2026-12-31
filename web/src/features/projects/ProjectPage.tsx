@@ -1,5 +1,14 @@
+import { Plus } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   Choice,
   Confirm,
@@ -13,7 +22,7 @@ import {
 import { LimitsForm } from "@/components/LimitsForm";
 import { Toggle } from "@/components/Toggle";
 import { listAgents } from "@/features/agents/api";
-import { AddProject } from "@/features/projects/AddProject";
+import { AddProjectDialog } from "@/features/projects/AddProjectDialog";
 import { ColumnsEditor } from "@/features/projects/ColumnsEditor";
 import { VerifyForm } from "@/features/projects/VerifyForm";
 import {
@@ -28,35 +37,71 @@ import type { Project } from "@/lib/types";
 export function ProjectPage() {
   const projects = useLoad("projects", listProjects);
   const { projectId, setProjectId } = useProjectParam();
+  const [params, setParams] = useSearchParams();
 
   if (!projects.data) return <Loading error={projects.error} />;
   const list = projects.data;
   const project = list.find((p) => p.id === (projectId ?? list[0]?.id));
+  // One update: consecutive setParams calls would overwrite each other.
+  const setDialog = (open: boolean, select?: number) =>
+    setParams(
+      (current) => {
+        const out = new URLSearchParams(current);
+        out.delete("install");
+        if (open) out.set("add", "1");
+        else out.delete("add");
+        if (select !== undefined) out.set("project", String(select));
+        return out;
+      },
+      { replace: true },
+    );
+  const addButton = (
+    <Button onClick={() => setDialog(true)}>
+      <Plus aria-hidden />
+      Add project
+    </Button>
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Project" description="Approval, board, verification and limits.">
-        <ProjectSelect projects={list} value={project?.id ?? null} onChange={setProjectId} />
+        {list.length > 0 && (
+          <>
+            <ProjectSelect projects={list} value={project?.id ?? null} onChange={setProjectId} />
+            {addButton}
+          </>
+        )}
       </PageHeader>
       {project?.access_error && (
         <ErrorAlert
-          error={`Work on ${project.full_name} is stopped: ${project.access_error}. If the app was reinstalled, select that organization below to reconnect.`}
+          error={`Work on ${project.full_name} is stopped: ${project.access_error}. If the app was reinstalled, open Add project and select that organization to reconnect.`}
         />
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Add a project</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AddProject
-            projects={list}
-            onAdded={(p) => {
-              projects.setData([...list, p]);
-              setProjectId(p.id);
-            }}
-          />
-        </CardContent>
-      </Card>
+      {list.length === 0 && (
+        <Card>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>No projects yet</EmptyTitle>
+              <EmptyDescription>Add a GitHub repository to start.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>{addButton}</EmptyContent>
+          </Empty>
+        </Card>
+      )}
+      <AddProjectDialog
+        open={params.get("add") === "1"}
+        installRequested={params.get("install") === "requested"}
+        projects={list}
+        onClose={() => {
+          setDialog(false);
+          // Listing repositories can reconnect a reinstalled project.
+          void projects.reload();
+        }}
+        onAdded={(p) => {
+          projects.setData([...list, p]);
+          setDialog(false, p.id);
+        }}
+      />
       {project && (
         <ProjectSettings
           key={project.id}
