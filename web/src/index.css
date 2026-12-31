@@ -4,18 +4,80 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 9%;
+    color-scheme: light;
+    --radius: 0.75rem;
+    --background: 30 33% 98%;
+    --foreground: 222 47% 14%;
     --card: 0 0% 100%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 0 0% 9%;
-    --destructive: 0 72% 51%;
-    --radius: 0.5rem;
+    --muted: 220 22% 96%;
+    --muted-foreground: 220 13% 40%;
+    --primary: 17 90% 40%;
+    --primary-foreground: 0 0% 100%;
+    --border: 220 20% 91%;
+    --input: 220 18% 84%;
+    --ring: 19 93% 50%;
+    --destructive: 0 72% 44%;
+    --destructive-foreground: 0 0% 100%;
+    --brand: 19 93% 50%;
+    --brand-soft: 22 100% 94%;
+    --brand-ink: 17 88% 34%;
+    --on-tone: 0 0% 100%;
+    --todo: 217 80% 55%;
+    --todo-soft: 217 90% 96%;
+    --todo-ink: 220 65% 38%;
+    --progress: 20 93% 50%;
+    --progress-soft: 24 100% 95%;
+    --progress-ink: 17 88% 33%;
+    --review: 40 95% 44%;
+    --review-soft: 44 100% 93%;
+    --review-ink: 32 92% 27%;
+    --needs: 350 75% 55%;
+    --needs-soft: 352 90% 96%;
+    --needs-ink: 350 70% 37%;
+    --done: 148 65% 36%;
+    --done-soft: 140 60% 94%;
+    --done-ink: 150 75% 21%;
+    --agent: 258 75% 62%;
+    --agent-soft: 258 90% 96%;
+    --agent-ink: 258 55% 42%;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 222 40% 8%;
+    --foreground: 214 32% 94%;
+    --card: 222 35% 11%;
+    --muted: 220 28% 16%;
+    --muted-foreground: 217 18% 70%;
+    --primary: 22 95% 56%;
+    --primary-foreground: 222 47% 9%;
+    --border: 220 26% 19%;
+    --input: 220 22% 28%;
+    --ring: 22 95% 56%;
+    --destructive: 0 85% 71%;
+    --destructive-foreground: 222 47% 9%;
+    --brand: 20 93% 52%;
+    --brand-soft: 18 55% 16%;
+    --brand-ink: 26 100% 74%;
+    --on-tone: 0 0% 100%;
+    --todo: 217 80% 55%;
+    --todo-soft: 219 42% 15%;
+    --todo-ink: 214 95% 80%;
+    --progress: 20 93% 50%;
+    --progress-soft: 18 40% 14%;
+    --progress-ink: 26 100% 76%;
+    --review: 40 95% 44%;
+    --review-soft: 40 45% 13%;
+    --review-ink: 44 95% 70%;
+    --needs: 350 75% 55%;
+    --needs-soft: 350 36% 15%;
+    --needs-ink: 351 95% 80%;
+    --done: 148 65% 36%;
+    --done-soft: 150 35% 12%;
+    --done-ink: 142 60% 70%;
+    --agent: 258 75% 62%;
+    --agent-soft: 258 34% 17%;
+    --agent-ink: 255 90% 82%;
   }
 
   * {

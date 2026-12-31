@@ -1,0 +1,17 @@
+import { command, request } from "@/lib/request";
+import { connection, githubApp, manifest, settings } from "@/lib/types";
+import type { Limits } from "@/components/LimitsForm";
+
+export const getConnection = () => request(connection, "/github/connection");
+export const getApp = () => request(githubApp, "/github/app");
+export const createManifest = (organization: string) =>
+  request(manifest, "/github/app/manifest", {
+    method: "POST",
+    body: organization ? { organization } : {},
+  });
+export const disconnect = () => command("/github/connection", { method: "DELETE" });
+export const getSettings = () => request(settings, "/settings");
+export const saveLimits = (body: Limits) =>
+  request(settings, "/settings", { method: "PATCH", body });
+export const setPaused = (paused: boolean) =>
+  request(settings, "/settings/pause", { method: "POST", body: { paused } });

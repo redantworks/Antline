@@ -50,7 +50,7 @@ export async function api<T>(
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers);
 
-  // FormData (upload) membawa boundary sendiri; jangan timpa.
+  // FormData (uploads) sets its own boundary; do not override it.
   if (
     options.body !== undefined &&
     !(options.body instanceof FormData) &&
@@ -58,8 +58,8 @@ export async function api<T>(
   ) {
     headers.set("Content-Type", "application/json");
   }
-  // Backend CSRF double-submit: cookie terkirim otomatis via
-  // credentials:include, token dikirim ulang sebagai header.
+  // CSRF double-submit: the cookie is sent automatically via
+  // credentials:include and the token is repeated as a header.
   if (UNSAFE.has(method)) {
     const tok = await ensureCsrfToken();
     if (tok) headers.set("X-CSRF-Token", tok);
@@ -78,7 +78,7 @@ export async function api<T>(
   } | null;
 
   if (!res.ok) {
-    throw new ApiError(res.status, body?.error ?? `Request gagal (${res.status})`);
+    throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`);
   }
   return (body?.data ?? body) as T;
 }

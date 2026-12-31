@@ -1,112 +1,141 @@
-import { useRef, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Camera, LayoutDashboard, LogOut, Users } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage, initials } from "@/components/ui/avatar";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Bot,
+  FolderGit2,
+  History,
+  Home,
+  Menu,
+  Search,
+  Settings,
+  SquareKanban,
+  SquareTerminal,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
-import { uploadAsset } from "@/features/users/api";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { ThemeSelect } from "@/components/ThemeSelect";
+import { AccountSheet } from "@/components/layout/AccountSheet";
 
 const NAV = [
-  { to: "/", label: "Dasbor", icon: LayoutDashboard, end: true },
-  { to: "/users", label: "Pengguna", icon: Users, end: false },
+  { to: "/", label: "Dashboard", icon: Home, end: true },
+  { to: "/board", label: "Board", icon: SquareKanban, end: false },
+  { to: "/project", label: "Project", icon: FolderGit2, end: false },
+  { to: "/agents", label: "Agents", icon: Bot, end: false },
+  { to: "/clis", label: "CLIs", icon: SquareTerminal, end: false },
+  { to: "/activity", label: "Activity", icon: History, end: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false },
 ];
 
-export function AppLayout() {
-  const { user, logout, updateProfile } = useAuth();
+function Brand() {
+  return (
+    <p className="flex items-center gap-2 px-2 text-xl font-bold tracking-tight">
+      <img src="/favicon.svg" alt="" className="size-8" />
+      Antline
+    </p>
+  );
+}
+
+function Nav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-1">
+      {NAV.map((item) => (
+        <Button key={item.to} asChild variant="nav" size="lg" className="px-3">
+          {/* NavLink sets aria-current, which the variant styles. */}
+          <NavLink to={item.to} end={item.end} onClick={onNavigate}>
+            <item.icon aria-hidden />
+            {item.label}
+          </NavLink>
+        </Button>
+      ))}
+    </nav>
+  );
+}
+
+/** Filters the board as you type there; elsewhere Enter opens the board. */
+function CardSearch() {
+  const [params, setParams] = useSearchParams();
+  const onBoard = useLocation().pathname === "/board";
   const navigate = useNavigate();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const q = params.get("q") ?? "";
 
-  async function handleLogout() {
-    await logout();
-    navigate("/login");
-  }
-
-  async function handleAvatarPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const asset = await uploadAsset("avatar", file);
-      await updateProfile({ avatar_key: asset.key });
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Gagal mengunggah avatar");
-    } finally {
-      setUploading(false);
-    }
-  }
+  useEffect(() => setDraft(q), [q]);
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className="flex w-60 flex-col gap-6 border-r p-6">
-        <p className="text-lg font-semibold">Redantworks</p>
-        <nav className="flex flex-col gap-1">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-foreground hover:bg-muted",
-                )
-              }
-            >
-              <item.icon aria-hidden />
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-auto flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              title="Ganti avatar"
-              disabled={uploading}
-              onClick={() => fileRef.current?.click()}
-              className="relative rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
-            >
-              <Avatar className="size-9">
-                {user?.avatar_url && (
-                  <AvatarImage src={user.avatar_url} alt={user?.name} />
-                )}
-                <AvatarFallback>{initials(user?.name ?? "?")}</AvatarFallback>
-              </Avatar>
-              <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border bg-background">
-                <Camera aria-hidden className="size-2.5" />
-              </span>
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".jpg,.jpeg,.webp,.svg"
-              className="hidden"
-              onChange={handleAvatarPick}
-            />
-            <div className="flex flex-col gap-0.5 text-sm">
-              <span className="font-medium">{user?.name}</span>
-              <span className="text-muted-foreground">
-                {uploading ? "Mengunggah…" : user?.role}
-              </span>
-            </div>
-          </div>
-          {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
-          <Button variant="outline" onClick={handleLogout}>
-            <LogOut aria-hidden />
-            Keluar
-          </Button>
-        </div>
+    <form
+      role="search"
+      className="relative min-w-0 max-w-md flex-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!onBoard) navigate(`/board?${new URLSearchParams({ q: draft })}`);
+      }}
+    >
+      <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
+      <Input
+        type="search"
+        aria-label="Search cards by title or number"
+        placeholder="Search cards…"
+        className="rounded-full bg-muted pl-9"
+        value={onBoard ? q : draft}
+        onChange={(e) => {
+          const value = e.target.value;
+          setDraft(value);
+          if (!onBoard) return;
+          setParams(
+            (current) => {
+              const out = new URLSearchParams(current);
+              if (value) out.set("q", value);
+              else out.delete("q");
+              return out;
+            },
+            { replace: true },
+          );
+        }}
+      />
+    </form>
+  );
+}
+
+export function AppLayout() {
+  const [menu, setMenu] = useState(false);
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-card p-4 lg:flex">
+        <Brand />
+        <Nav />
       </aside>
-      <main className="flex-1 p-8">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 border-b bg-card px-4 py-3 sm:gap-3 lg:px-8">
+          <Sheet open={menu} onOpenChange={setMenu}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Open menu" className="shrink-0 lg:hidden">
+                <Menu aria-hidden />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="flex w-64 flex-col gap-6 bg-card p-4">
+              <SheetTitle className="sr-only">Menu</SheetTitle>
+              <SheetDescription className="sr-only">Pages of Antline</SheetDescription>
+              <Brand />
+              <Nav onNavigate={() => setMenu(false)} />
+            </SheetContent>
+          </Sheet>
+          <CardSearch />
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeSelect />
+            <AccountSheet />
+          </div>
+        </header>
+        <main className="min-w-0 flex-1 p-4 lg:p-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

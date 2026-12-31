@@ -8,16 +8,14 @@ import {
   type ReactNode,
 } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { Spinner } from "@/components/ui/spinner";
 import { api, clearCsrfToken } from "@/lib/api";
-
-export type Role = "admin" | "user";
 
 export interface SessionUser {
   id: number;
   name: string;
   email: string;
   avatar_url: string;
-  role: Role;
 }
 
 interface AuthState {
@@ -29,22 +27,12 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-async function fetchMe(): Promise<SessionUser> {
-  const claims = await api<{ user_id: number; role: Role }>(
-    "/api/v1/auth/me",
-  );
-  const detail = await api<SessionUser>(
-    `/api/v1/users/${claims.user_id}`,
-  );
-  return detail;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthState["status"]>("loading");
   const [user, setUser] = useState<SessionUser | null>(null);
 
   useEffect(() => {
-    fetchMe()
+    api<SessionUser>("/api/v1/auth/me")
       .then((u) => {
         setUser(u);
         setStatus("authed");
@@ -79,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth harus di dalam AuthProvider");
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }
 
@@ -87,7 +75,12 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const location = useLocation();
   if (status === "loading") {
-    return <p className="p-8 text-muted-foreground">Memuat sesi…</p>;
+    return (
+      <div className="flex min-h-screen items-center justify-center gap-2 text-muted-foreground">
+        <Spinner aria-hidden />
+        Loading session…
+      </div>
+    );
   }
   if (status === "guest") {
     return <Navigate to="/login" state={{ from: location }} replace />;
