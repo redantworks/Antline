@@ -1,4 +1,4 @@
-module github.com/redantworks/redantworks-go-boilerplate
+module github.com/redantworks/antline
 
 go 1.26.0
 

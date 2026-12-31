@@ -3,11 +3,13 @@ package middleware
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"strings"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/pkg/jwt"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/pkg/jwt"
 )
 
 type ctxKey string
@@ -16,9 +18,10 @@ const claimsKey ctxKey = "claims"
 
 const authCookie = "access_token"
 
-// Authenticate menerima Bearer token ATAU cookie httpOnly "access_token".
-// Tidak mengimpor paket handler agar tidak terjadi import cycle.
-func Authenticate(m *jwt.Maker) func(http.Handler) http.Handler {
+// Authenticate accepts a Bearer token OR the httpOnly "access_token" cookie.
+// authorize is asked on every request, so that removing a user ends the session.
+// It does not import the handler package, to avoid an import cycle.
+func Authenticate(m *jwt.Maker, authorize func(userID uint) error) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token := ""
@@ -36,6 +39,15 @@ func Authenticate(m *jwt.Maker) func(http.Handler) http.Handler {
 				writeAuthError(w, http.StatusUnauthorized, domain.ErrUnauthorized.Error())
 				return
 			}
+			switch err := authorize(claims.UserID); {
+			case errors.Is(err, domain.ErrUnauthorized):
+				writeAuthError(w, http.StatusUnauthorized, domain.ErrUnauthorized.Error())
+				return
+			case err != nil:
+				log.Printf("authorize user %d: %v", claims.UserID, err)
+				writeAuthError(w, http.StatusInternalServerError, "internal server error")
+				return
+			}
 			ctx := context.WithValue(r.Context(), claimsKey, claims)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -45,23 +57,6 @@ func Authenticate(m *jwt.Maker) func(http.Handler) http.Handler {
 func Claims(r *http.Request) (domain.AuthClaims, bool) {
 	c, ok := r.Context().Value(claimsKey).(domain.AuthClaims)
 	return c, ok
-}
-
-func RequireRole(roles ...domain.Role) func(http.Handler) http.Handler {
-	allowed := map[domain.Role]bool{}
-	for _, r := range roles {
-		allowed[r] = true
-	}
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			c, ok := Claims(r)
-			if !ok || !allowed[c.Role] {
-				writeAuthError(w, http.StatusForbidden, domain.ErrForbidden.Error())
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
 }
 
 func writeAuthError(w http.ResponseWriter, status int, msg string) {

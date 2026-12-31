@@ -10,7 +10,7 @@ func TestLocalRoundTrip(t *testing.T) {
 	l := NewLocal(dir, "/uploads")
 	ctx := context.Background()
 	key := "avatar/123e4567-e89b-12d3-a456-426614174000.webp"
-	data := []byte("webp-palsu")
+	data := []byte("fake-webp")
 
 	if err := l.Put(ctx, key, data, "image/webp"); err != nil {
 		t.Fatal(err)
@@ -24,14 +24,14 @@ func TestLocalRoundTrip(t *testing.T) {
 	}
 	ok, _ = l.Exists(ctx, "avatar/123e4567-e89b-12d3-a456-426614174001.webp")
 	if ok {
-		t.Fatal("file yang tidak ada harus false")
+		t.Fatal("missing file must be false")
 	}
 	if err := l.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
 	ok, _ = l.Exists(ctx, key)
 	if ok {
-		t.Fatal("setelah Delete harus false")
+		t.Fatal("must be false after Delete")
 	}
 }
 
@@ -42,17 +42,17 @@ func TestLocalRejectsTraversal(t *testing.T) {
 		"../evil.webp",
 		"avatar/../../etc/passwd",
 		"avatar/x.png",
-		"avatar/bukan-uuid.webp",
+		"avatar/not-a-uuid.webp",
 		"",
 	} {
 		if ValidKey(key) {
-			t.Fatalf("%q lolos ValidKey", key)
+			t.Fatalf("%q passed ValidKey", key)
 		}
 		if err := l.Put(ctx, key, []byte("x"), "image/webp"); err == nil {
-			t.Fatalf("Put %q harus gagal", key)
+			t.Fatalf("Put %q must fail", key)
 		}
 		if ok, _ := l.Exists(ctx, key); ok {
-			t.Fatalf("Exists %q harus false", key)
+			t.Fatalf("Exists %q must be false", key)
 		}
 	}
 }

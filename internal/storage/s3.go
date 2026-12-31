@@ -24,8 +24,8 @@ type S3Config struct {
 	PathStyle bool
 }
 
-// S3 menyimpan objek di layanan S3-compatible (AWS, MinIO, R2...).
-// URL publik dibentuk dari PublicURL + "/" + key.
+// S3 stores objects in an S3-compatible service (AWS, MinIO, R2...).
+// The public URL is PublicURL + "/" + key.
 type S3 struct {
 	client *s3.Client
 	bucket string
@@ -34,7 +34,7 @@ type S3 struct {
 
 func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 	if cfg.Bucket == "" || cfg.Endpoint == "" {
-		return nil, fmt.Errorf("S3_BUCKET dan S3_ENDPOINT wajib diisi")
+		return nil, fmt.Errorf("S3_BUCKET and S3_ENDPOINT are required")
 	}
 	awscfg, err := awsconfig.LoadDefaultConfig(ctx,
 		awsconfig.WithRegion(cfg.Region),
@@ -56,16 +56,13 @@ func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 	}, nil
 }
 
-// EnsureBucket membuat bucket bila belum ada (nyaman untuk MinIO lokal).
+// EnsureBucket creates the bucket if missing (handy for a local MinIO).
 func (s *S3) EnsureBucket(ctx context.Context) error {
 	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: &s.bucket})
 	if err == nil {
 		return nil
 	}
-	var nf *types.NotFound
-	if !errors.As(err, &nf) {
-		// HeadBucket 404 datang sebagai api error generik; coba buat saja.
-	}
+	// A HeadBucket 404 arrives as a generic API error, so just try to create it.
 	_, cerr := s.client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: &s.bucket})
 	if cerr != nil {
 		var exists *types.BucketAlreadyExists
@@ -80,7 +77,7 @@ func (s *S3) EnsureBucket(ctx context.Context) error {
 
 func (s *S3) Put(ctx context.Context, key string, data []byte, contentType string) error {
 	if !ValidKey(key) {
-		return fmt.Errorf("key tidak valid")
+		return fmt.Errorf("invalid key")
 	}
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:      &s.bucket,
@@ -111,7 +108,7 @@ func (s *S3) Exists(ctx context.Context, key string) (bool, error) {
 
 func (s *S3) Delete(ctx context.Context, key string) error {
 	if !ValidKey(key) {
-		return fmt.Errorf("key tidak valid")
+		return fmt.Errorf("invalid key")
 	}
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: &s.bucket,

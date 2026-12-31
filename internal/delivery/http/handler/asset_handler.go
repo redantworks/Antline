@@ -4,8 +4,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/usecase"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/usecase"
 )
 
 type AssetHandler struct {
@@ -16,10 +16,10 @@ func NewAssetHandler(assets *usecase.AssetUsecase) *AssetHandler {
 	return &AssetHandler{assets: assets}
 }
 
-// Upload menerima multipart: field "type" (mis. avatar) + field "file".
-// Berkas dikonversi ke WebP di server sebelum disimpan.
+// Upload accepts multipart: field "type" (e.g. avatar) + field "file".
+// The file is converted to WebP on the server before it is stored.
 func (h *AssetHandler) Upload(w http.ResponseWriter, r *http.Request) {
-	// Batasi body sedikit di atas batas agar penolakan tetap murah.
+	// Cap the body slightly above the limit so that rejection stays cheap.
 	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxUploadBytes+1<<20)
 	if err := r.ParseMultipartForm(domain.MaxUploadBytes + 1<<20); err != nil {
 		Fail(w, domain.ErrAssetTooLarge)

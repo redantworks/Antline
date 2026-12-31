@@ -5,9 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/pkg/csrf"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/pkg/jwt"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/pkg/csrf"
+	"github.com/redantworks/antline/internal/pkg/jwt"
 )
 
 func okHandler() http.Handler {
@@ -22,7 +22,7 @@ func TestSecurityHeadersSetsCSP(t *testing.T) {
 	SecurityHeaders(okHandler()).ServeHTTP(rec, req)
 
 	if got := rec.Header().Get("Content-Security-Policy"); got == "" {
-		t.Fatal("CSP header tidak diset")
+		t.Fatal("CSP header not set")
 	}
 	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("X-Content-Type-Options = %q", got)
@@ -49,43 +49,43 @@ func TestCSRFProtect(t *testing.T) {
 	}
 
 	if rec := withCookies(http.MethodGet, ""); rec.Code != http.StatusNoContent {
-		t.Fatalf("GET harus lolos, dapat %d", rec.Code)
+		t.Fatalf("GET must pass, got %d", rec.Code)
 	}
 	if rec := withCookies(http.MethodPost, ""); rec.Code != http.StatusForbidden {
-		t.Fatalf("POST tanpa header harus 403, dapat %d", rec.Code)
+		t.Fatalf("POST without header must be 403, got %d", rec.Code)
 	}
-	if rec := withCookies(http.MethodPost, "salah"); rec.Code != http.StatusForbidden {
-		t.Fatalf("POST token salah harus 403, dapat %d", rec.Code)
+	if rec := withCookies(http.MethodPost, "wrong"); rec.Code != http.StatusForbidden {
+		t.Fatalf("POST with wrong token must be 403, got %d", rec.Code)
 	}
 	if rec := withCookies(http.MethodPost, tok); rec.Code != http.StatusNoContent {
-		t.Fatalf("POST token cocok harus lolos, dapat %d", rec.Code)
+		t.Fatalf("POST with matching token must pass, got %d", rec.Code)
 	}
 
-	// Alur OIDC publik memakai GET sehingga selalu lolos tanpa pengecualian.
+	// The public OIDC flow uses GET, so it always passes without exceptions.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/callback?code=x&state=y", nil)
 	rec := httptest.NewRecorder()
 	CSRFProtect(okHandler()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("GET callback harus lolos, dapat %d", rec.Code)
+		t.Fatalf("GET callback must pass, got %d", rec.Code)
 	}
 }
 
 func TestAuthenticateViaCookie(t *testing.T) {
-	m, err := jwt.New("rahasia-untuk-tes-min-16-karakter", "1h")
+	m, err := jwt.New("test-secret-at-least-16-chars", "1h")
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed, err := m.Sign(7, domain.RoleAdmin)
+	signed, err := m.Sign(7)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var got domain.AuthClaims
-	h := Authenticate(m)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := Authenticate(m, func(uint) error { return nil })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var ok bool
 		got, ok = Claims(r)
 		if !ok {
-			t.Error("claims hilang di context")
+			t.Error("claims missing from context")
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -96,17 +96,17 @@ func TestAuthenticateViaCookie(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("cookie valid harus lolos, dapat %d", rec.Code)
+		t.Fatalf("valid cookie must pass, got %d", rec.Code)
 	}
-	if got.UserID != 7 || got.Role != domain.RoleAdmin {
-		t.Fatalf("claims salah: %+v", got)
+	if got.UserID != 7 {
+		t.Fatalf("wrong claims: %+v", got)
 	}
 
-	// Tanpa cookie maupun Bearer harus 401.
+	// Neither cookie nor Bearer must be 401.
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/users", nil)
 	rec2 := httptest.NewRecorder()
 	h.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusUnauthorized {
-		t.Fatalf("tanpa token harus 401, dapat %d", rec2.Code)
+		t.Fatalf("missing token must be 401, got %d", rec2.Code)
 	}
 }

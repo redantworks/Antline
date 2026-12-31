@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
-	"strconv"
+	"path/filepath"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -21,20 +23,21 @@ type Config struct {
 
 	CORSOrigins []string
 
-	// CookieSecure=true di production agar cookie httpOnly hanya lewat HTTPS.
+	// CookieSecure=true in production so httpOnly cookies travel over HTTPS only.
 	CookieSecure bool
 	CookieDomain string
 
-	// OIDC: auth ditangani provider luar (Google atau SSO generik).
+	// OIDC: auth is handled by an external provider (Google or generic SSO).
 	OIDCIssuer       string
 	OIDCClientID     string
 	OIDCClientSecret string
 	OIDCRedirectURL  string
 	FrontendURL      string
-	// AdminEmails: sumber kebenaran peran admin (lowercase).
-	AdminEmails map[string]struct{}
+	// AllowedEmails: who may sign in, as lowercase emails or "@domain" entries.
+	// Empty means nobody.
+	AllowedEmails map[string]struct{}
 
-	// Storage aset: driver "local" atau "s3".
+	// Asset storage: driver "local" or "s3".
 	StorageDriver string
 	UploadsDir    string
 	S3Endpoint    string
@@ -44,18 +47,83 @@ type Config struct {
 	S3SecretKey   string
 	S3PublicURL   string
 	S3PathStyle   bool
+
+	// MasterKey encrypts stored secrets (32 bytes).
+	MasterKey []byte
+	DataDir   string
+	RunDir    string
 }
 
-func Load() (*Config, error) {
-	_ = godotenv.Load()
-	_ = godotenv.Load(".env")
+// RunnerConfig deliberately has no database or key settings.
+type RunnerConfig struct {
+	Role       string // "agent" or "verify"
+	SocketPath string
+	HomeDir    string
+}
+
+// LoadWorker reads what the worker needs: database, master key, directories.
+func LoadWorker() (*Config, error) {
+	_ = godotenv.Load() // a missing .env file is normal
 
 	cfg := &Config{
-		AppName:     getEnv("APP_NAME", "redantworks-api"),
+		AppName:     getEnv("APP_NAME", "antline"),
 		Env:         getEnv("APP_ENV", "development"),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		DataDir:     getEnv("ANTLINE_DATA_DIR", "/var/lib/antline"),
+		RunDir:      runDir(),
+	}
+	if cfg.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_URL is required")
+	}
+	key, err := base64.StdEncoding.DecodeString(os.Getenv("ANTLINE_MASTER_KEY"))
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("ANTLINE_MASTER_KEY must be 32 bytes, base64 encoded")
+	}
+	cfg.MasterKey = key
+	return cfg, nil
+}
+
+// LoadRunner does not read .env: that file may hold database and key values.
+func LoadRunner(role string) (*RunnerConfig, error) {
+	cfg := &RunnerConfig{Role: role}
+	switch role {
+	case "agent":
+		cfg.SocketPath = AgentSocket(runDir())
+	case "verify":
+		cfg.SocketPath = VerifySocket(runDir())
+	default:
+		return nil, fmt.Errorf("unknown runner role %q (agent|verify)", role)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("home directory: %w", err)
+	}
+	cfg.HomeDir = home
+	return cfg, nil
+}
+
+func AgentSocket(runDir string) string { return filepath.Join(runDir, "agent", "runner.sock") }
+
+func VerifySocket(runDir string) string { return filepath.Join(runDir, "verify", "runner.sock") }
+
+func runDir() string { return getEnv("ANTLINE_RUN_DIR", "/run/antline") }
+
+// LoadAPI reads the worker settings plus everything the web server needs.
+func LoadAPI() (*Config, error) {
+	base, err := LoadWorker()
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := &Config{
+		AppName:     base.AppName,
+		Env:         base.Env,
 		Port:        getEnv("PORT", "8080"),
-		DatabaseURL: getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/redantworks?sslmode=disable"),
-		JWTSecret:   getEnv("JWT_SECRET", "ganti-di-production-min-32-karakter"),
+		DatabaseURL: base.DatabaseURL,
+		MasterKey:   base.MasterKey,
+		DataDir:     base.DataDir,
+		RunDir:      base.RunDir,
+		JWTSecret:   os.Getenv("JWT_SECRET"),
 		JWTExpiry:   getEnv("JWT_EXPIRY", "24h"),
 		CORSOrigins: []string{getEnv("CORS_ORIGIN", "http://localhost:5173")},
 		CookieSecure: os.Getenv("APP_ENV") == "production" ||
@@ -67,7 +135,7 @@ func Load() (*Config, error) {
 		OIDCClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
 		OIDCRedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
 		FrontendURL:      getEnv("FRONTEND_URL", "http://localhost:5173"),
-		AdminEmails:      ParseAdminEmails(os.Getenv("ADMIN_EMAILS")),
+		AllowedEmails:    ParseAllowedEmails(os.Getenv("ALLOWED_EMAILS")),
 
 		StorageDriver: getEnv("STORAGE_DRIVER", "local"),
 		UploadsDir:    getEnv("UPLOADS_DIR", "./uploads"),
@@ -81,29 +149,29 @@ func Load() (*Config, error) {
 	}
 
 	if cfg.JWTSecret == "" {
-		return nil, fmt.Errorf("JWT_SECRET wajib diisi")
+		return nil, fmt.Errorf("JWT_SECRET is required")
 	}
 	if cfg.OIDCClientID == "" || cfg.OIDCClientSecret == "" || cfg.OIDCRedirectURL == "" {
-		return nil, fmt.Errorf("OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL wajib diisi")
+		return nil, fmt.Errorf("OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL are required")
 	}
 	switch cfg.StorageDriver {
 	case "local":
 		if cfg.UploadsDir == "" {
-			return nil, fmt.Errorf("UPLOADS_DIR wajib diisi untuk STORAGE_DRIVER=local")
+			return nil, fmt.Errorf("UPLOADS_DIR is required for STORAGE_DRIVER=local")
 		}
 	case "s3":
 		if cfg.S3Endpoint == "" || cfg.S3Bucket == "" || cfg.S3AccessKey == "" ||
 			cfg.S3SecretKey == "" || cfg.S3PublicURL == "" {
-			return nil, fmt.Errorf("S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_PUBLIC_URL wajib diisi untuk STORAGE_DRIVER=s3")
+			return nil, fmt.Errorf("S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_PUBLIC_URL are required for STORAGE_DRIVER=s3")
 		}
 	default:
-		return nil, fmt.Errorf("STORAGE_DRIVER tidak dikenal: %s (local|s3)", cfg.StorageDriver)
+		return nil, fmt.Errorf("unknown STORAGE_DRIVER: %s (local|s3)", cfg.StorageDriver)
 	}
 	return cfg, nil
 }
 
-// ParseAdminEmails mengubah "a@x.id, b@x.id" jadi set lowercase.
-func ParseAdminEmails(s string) map[string]struct{} {
+// ParseAllowedEmails turns "a@x.io, @y.io" into a lowercase set.
+func ParseAllowedEmails(s string) map[string]struct{} {
 	out := map[string]struct{}{}
 	for _, e := range strings.Split(s, ",") {
 		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
@@ -118,16 +186,4 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func GetIntEnv(key string, fallback int) int {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return fallback
-	}
-	return n
 }

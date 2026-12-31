@@ -2,9 +2,8 @@ package domain
 
 import "errors"
 
-// AssetType mengelompokkan file upload. Pola key:
-// "<type>/<uuid>.webp", disajikan di "/uploads/<type>/<uuid>.webp".
-// S3 memakai key yang sama (tanpa prefix /uploads).
+// AssetType groups uploaded files. Key pattern: "<type>/<uuid>.webp", served
+// at "/uploads/<type>/<uuid>.webp". S3 uses the same key (without /uploads).
 type AssetType string
 
 const (
@@ -14,15 +13,15 @@ const (
 	AssetLogo     AssetType = "logo"
 )
 
-// Enabled menandai tipe yang boleh diupload saat ini.
-// Avatar dulu; product/document/logo tinggal ubah jadi true.
+// Enabled reports whether this type can be uploaded now.
+// Avatar only for now; flip product/document/logo to true to enable them.
 func (t AssetType) Enabled() bool {
 	return t == AssetAvatar
 }
 
-// MaxDimension adalah sisi terpanjang (px) hasil konversi WebP.
-// 0 berarti tanpa batas: resolusi asli dipertahankan.
-// Hanya avatar yang di-downscale (512); tipe lain menyimpan resolusi asli.
+// MaxDimension is the longest side (px) of the converted WebP.
+// 0 means no limit: the original resolution is kept.
+// Only avatars are downscaled (512).
 func (t AssetType) MaxDimension() int {
 	switch t {
 	case AssetAvatar:
@@ -33,16 +32,16 @@ func (t AssetType) MaxDimension() int {
 }
 
 const (
-	// MaxUploadBytes batas multipart per file (8 MiB).
+	// MaxUploadBytes is the multipart limit per file (8 MiB).
 	MaxUploadBytes = 8 << 20
-	// MaxSVGBytes batas khusus SVG agar rasterizer tidak berat (2 MiB).
+	// MaxSVGBytes caps SVGs to keep the rasterizer cheap (2 MiB).
 	MaxSVGBytes = 2 << 20
 )
 
 var (
-	ErrUnsupportedAssetType = errors.New("tipe aset belum didukung")
-	ErrUnsupportedMedia     = errors.New("format berkas tidak didukung (jpg, webp, svg)")
-	ErrAssetTooLarge        = errors.New("berkas terlalu besar")
+	ErrUnsupportedAssetType = errors.New("asset type is not supported yet")
+	ErrUnsupportedMedia     = errors.New("unsupported file format (jpg, webp, svg)")
+	ErrAssetTooLarge        = errors.New("file is too large")
 )
 
 type Asset struct {

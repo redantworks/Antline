@@ -1,78 +1,101 @@
 package usecase
 
 import (
+	"errors"
 	"strings"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/repository"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/repository"
 )
 
-// OIDCUsecase menautkan identitas provider luar ke user lokal.
-// Peran admin SELALU mengikuti ADMIN_EMAILS (upgrade saja, tak pernah
-// menurunkan), sehingga env adalah sumber kebenaran peran admin.
+// OIDCUsecase links an external provider identity to a local user.
 type OIDCUsecase struct {
-	users  repository.UserRepository
-	admins map[string]struct{}
+	users   repository.UserRepository
+	allowed map[string]struct{}
 }
 
-func NewOIDCUsecase(users repository.UserRepository, admins map[string]struct{}) *OIDCUsecase {
-	if admins == nil {
-		admins = map[string]struct{}{}
+// NewOIDCUsecase takes lowercase emails and "@domain" entries.
+// An empty set rejects everyone.
+func NewOIDCUsecase(users repository.UserRepository, allowed map[string]struct{}) *OIDCUsecase {
+	return &OIDCUsecase{users: users, allowed: allowed}
+}
+
+func (uc *OIDCUsecase) isAllowed(email string) bool {
+	at := strings.LastIndex(email, "@")
+	if at < 1 {
+		return false
 	}
-	return &OIDCUsecase{users: users, admins: admins}
-}
-
-func (uc *OIDCUsecase) IsAdminEmail(email string) bool {
-	_, ok := uc.admins[strings.ToLower(strings.TrimSpace(email))]
+	if _, ok := uc.allowed[email]; ok {
+		return true
+	}
+	_, ok := uc.allowed[email[at:]]
 	return ok
 }
 
-// EnsureUser mencari user by email atau membuatnya bila belum ada.
-// Dipakai tiap callback OIDC berhasil. Avatar diperbarui tiap login
-// selama provider mengirim picture yang tidak kosong.
-func (uc *OIDCUsecase) EnsureUser(email, name, avatarURL string) (*domain.User, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	if email == "" {
-		return nil, domain.ErrInvalidInput
+// User returns the user behind a session.
+func (uc *OIDCUsecase) User(id uint) (*domain.User, error) {
+	return uc.users.FindByID(id)
+}
+
+// Authorize rejects the session of a user who is no longer allowed.
+func (uc *OIDCUsecase) Authorize(id uint) error {
+	if uc == nil {
+		return domain.ErrUnauthorized
 	}
-	name = strings.TrimSpace(name)
+	u, err := uc.users.FindByID(id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.ErrUnauthorized
+	}
+	if err != nil {
+		return err
+	}
+	if !uc.isAllowed(strings.ToLower(u.Email)) {
+		return domain.ErrUnauthorized
+	}
+	return nil
+}
+
+// SignIn returns the user for a verified, allowed identity, creating it on the
+// first login. Name, email, and avatar follow the provider on every login.
+func (uc *OIDCUsecase) SignIn(id domain.Identity) (*domain.User, error) {
+	email := strings.ToLower(strings.TrimSpace(id.Email))
+	if id.Subject == "" || !id.EmailVerified {
+		return nil, domain.ErrUnauthorized
+	}
+	if !uc.isAllowed(email) {
+		return nil, domain.ErrForbidden
+	}
+	name := strings.TrimSpace(id.Name)
 	if name == "" {
-		name = strings.Split(email, "@")[0]
+		name, _, _ = strings.Cut(email, "@")
 	}
 
-	u, err := uc.users.FindByEmail(email)
-	if err == nil {
-		changed := false
-		if uc.IsAdminEmail(email) && u.Role != domain.RoleAdmin {
-			u.Role = domain.RoleAdmin
-			changed = true
+	u, err := uc.users.FindByGoogleSub(id.Subject)
+	if errors.Is(err, domain.ErrNotFound) {
+		u = &domain.User{GoogleSub: id.Subject, Name: name, Email: email, AvatarURL: id.AvatarURL}
+		createErr := uc.users.Create(u)
+		if createErr == nil {
+			return u, nil
 		}
-		if u.Name != name {
-			u.Name = name
-			changed = true
+		// A concurrent first login may have created the row already.
+		if u, err = uc.users.FindByGoogleSub(id.Subject); err != nil {
+			return nil, createErr
 		}
-		if avatarURL != "" && u.AvatarURL != avatarURL {
-			u.AvatarURL = avatarURL
-			changed = true
-		}
-		if changed {
-			if err := uc.users.Update(u); err != nil {
-				return nil, err
-			}
-		}
-		return u, nil
 	}
-	if err != domain.ErrNotFound {
+	if err != nil {
 		return nil, err
 	}
 
-	role := domain.RoleUser
-	if uc.IsAdminEmail(email) {
-		role = domain.RoleAdmin
+	changed := u.Name != name || u.Email != email
+	u.Name, u.Email = name, email
+	if id.AvatarURL != "" && u.AvatarURL != id.AvatarURL {
+		u.AvatarURL = id.AvatarURL
+		changed = true
 	}
-	u = &domain.User{Name: name, Email: email, AvatarURL: avatarURL, Role: role}
-	if err := uc.users.Create(u); err != nil {
-		return nil, err
+	if changed {
+		if err := uc.users.Update(u); err != nil {
+			return nil, err
+		}
 	}
 	return u, nil
 }

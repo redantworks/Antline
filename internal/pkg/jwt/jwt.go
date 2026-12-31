@@ -6,7 +6,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
+	"github.com/redantworks/antline/internal/domain"
 )
 
 type Maker struct {
@@ -20,18 +20,17 @@ func New(secret, expiry string) (*Maker, error) {
 		d = 24 * time.Hour
 	}
 	if len(secret) < 16 {
-		return nil, errors.New("JWT_SECRET terlalu pendek (min 16 karakter)")
+		return nil, errors.New("JWT_SECRET is too short (min 16 characters)")
 	}
 	return &Maker{secret: []byte(secret), expiry: d}, nil
 }
 
 type claims struct {
 	jwt.RegisteredClaims
-	UserID uint        `json:"user_id"`
-	Role   domain.Role `json:"role"`
+	UserID uint `json:"user_id"`
 }
 
-func (m *Maker) Sign(userID uint, role domain.Role) (string, error) {
+func (m *Maker) Sign(userID uint) (string, error) {
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -39,12 +38,11 @@ func (m *Maker) Sign(userID uint, role domain.Role) (string, error) {
 			ExpiresAt: jwt.NewNumericDate(now.Add(m.expiry)),
 		},
 		UserID: userID,
-		Role:   role,
 	})
 	return tok.SignedString(m.secret)
 }
 
-// MaxAgeSeconds dipakai untuk umur cookie httpOnly agar selaras dengan JWT.
+// MaxAgeSeconds keeps the httpOnly cookie lifetime in line with the JWT.
 func (m *Maker) MaxAgeSeconds() int {
 	return int(m.expiry.Seconds())
 }
@@ -57,5 +55,5 @@ func (m *Maker) Verify(token string) (domain.AuthClaims, error) {
 	if err != nil || !t.Valid {
 		return domain.AuthClaims{}, domain.ErrUnauthorized
 	}
-	return domain.AuthClaims{UserID: c.UserID, Role: c.Role}, nil
+	return domain.AuthClaims{UserID: c.UserID}, nil
 }

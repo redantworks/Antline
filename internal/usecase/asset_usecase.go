@@ -6,9 +6,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/asset"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/storage"
+	"github.com/redantworks/antline/internal/asset"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/storage"
 )
 
 type AssetUsecase struct {
@@ -19,8 +19,8 @@ func NewAssetUsecase(store storage.Storage) *AssetUsecase {
 	return &AssetUsecase{store: store}
 }
 
-// Upload mengonversi berkas ke WebP lalu menyimpannya.
-// Key hasil: "<type>/<uuid>.webp".
+// Upload converts the file to WebP and stores it.
+// Resulting key: "<type>/<uuid>.webp".
 func (uc *AssetUsecase) Upload(ctx context.Context, typ, filename string, data []byte) (*domain.Asset, error) {
 	if len(data) == 0 {
 		return nil, domain.ErrInvalidInput

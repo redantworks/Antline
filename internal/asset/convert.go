@@ -14,11 +14,11 @@ import (
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
+	"github.com/redantworks/antline/internal/domain"
 )
 
-// ToWebP mengubah jpg/webp/svg menjadi WebP (maks sisi = maxDim px).
-// SVG diraster dulu; gambar besar di-downscale dengan aspek terjaga.
+// ToWebP converts jpg/webp/svg to WebP (longest side at most maxDim px).
+// SVG is rasterized first; large images are downscaled keeping aspect ratio.
 func ToWebP(data []byte, filename string, maxDim int) ([]byte, error) {
 	img, err := decode(data, filename)
 	if err != nil {
@@ -41,13 +41,13 @@ func decode(data []byte, filename string) (image.Image, error) {
 	case strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg"):
 		img, err := jpeg.Decode(bytes.NewReader(data))
 		if err != nil {
-			return nil, fmt.Errorf("%w: jpeg rusak", domain.ErrUnsupportedMedia)
+			return nil, fmt.Errorf("%w: corrupt jpeg", domain.ErrUnsupportedMedia)
 		}
 		return img, nil
 	case strings.HasSuffix(lower, ".webp"):
 		img, err := webp.Decode(bytes.NewReader(data))
 		if err != nil {
-			return nil, fmt.Errorf("%w: webp rusak", domain.ErrUnsupportedMedia)
+			return nil, fmt.Errorf("%w: corrupt webp", domain.ErrUnsupportedMedia)
 		}
 		return img, nil
 	case strings.HasSuffix(lower, ".svg"):
@@ -60,16 +60,16 @@ func decode(data []byte, filename string) (image.Image, error) {
 	}
 }
 
-// rasterizeSVG me-render SVG ke RGBA (dibatasi 1024 px);
-// downscale akhir ke maxDim ditangani fit oleh pemanggil.
+// rasterizeSVG renders an SVG to RGBA (capped at 1024 px); the caller's fit
+// handles the final downscale to maxDim.
 func rasterizeSVG(data []byte) (image.Image, error) {
 	trimmed := bytes.TrimSpace(data)
 	if !bytes.HasPrefix(trimmed, []byte("<")) {
-		return nil, fmt.Errorf("%w: bukan svg", domain.ErrUnsupportedMedia)
+		return nil, fmt.Errorf("%w: not an svg", domain.ErrUnsupportedMedia)
 	}
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: svg rusak", domain.ErrUnsupportedMedia)
+		return nil, fmt.Errorf("%w: corrupt svg", domain.ErrUnsupportedMedia)
 	}
 	w, h := icon.ViewBox.W, icon.ViewBox.H
 	if w <= 0 || h <= 0 {
@@ -89,8 +89,8 @@ func rasterizeSVG(data []byte) (image.Image, error) {
 	return rgba, nil
 }
 
-// fit mengecilkan gambar bila sisi terpanjang > maxDim.
-// maxDim <= 0 berarti tanpa batas: gambar dikembalikan apa adanya.
+// fit shrinks the image if its longest side exceeds maxDim.
+// maxDim <= 0 means no limit: the image is returned unchanged.
 func fit(img image.Image, maxDim int) image.Image {
 	if maxDim <= 0 {
 		return img

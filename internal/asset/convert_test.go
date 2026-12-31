@@ -26,23 +26,23 @@ func solidJPEG(t *testing.T, w, h int) []byte {
 }
 
 func TestToWebPFromJPEG(t *testing.T) {
-	out, err := ToWebP(solidJPEG(t, 800, 400), "foto.jpg", 512)
+	out, err := ToWebP(solidJPEG(t, 800, 400), "photo.jpg", 512)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(out[:4]) != "RIFF" || string(out[8:12]) != "WEBP" {
-		t.Fatal("output bukan WebP")
+		t.Fatal("output is not WebP")
 	}
 	cfg, err := nativewebp.DecodeConfig(bytes.NewReader(out))
 	_ = cfg
-	// Decode penuh untuk cek dimensi.
+	// Full decode to check dimensions.
 	dec, err := nativewebp.Decode(bytes.NewReader(out))
 	if err != nil {
-		// fallback: cukup pastikan magic benar bila decoder ketat gagal
-		t.Skipf("decode verifikasi dilewati: %v", err)
+		// fallback: the magic bytes suffice if the strict decoder fails
+		t.Skipf("verification decode skipped: %v", err)
 	}
 	if b := dec.Bounds(); b.Dx() != 512 || b.Dy() != 256 {
-		t.Fatalf("dimensi salah: %v, mau 512x256", b)
+		t.Fatalf("wrong dimensions: %v, want 512x256", b)
 	}
 }
 
@@ -53,12 +53,12 @@ func TestToWebPFromSVG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(out[:4]) != "RIFF" || string(out[8:12]) != "WEBP" {
-		t.Fatal("output bukan WebP")
+		t.Fatal("output is not WebP")
 	}
 }
 
 func TestToWebPNoDownscaleWhenUnlimited(t *testing.T) {
-	out, err := ToWebP(solidJPEG(t, 800, 400), "foto.jpg", 0)
+	out, err := ToWebP(solidJPEG(t, 800, 400), "photo.jpg", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestToWebPNoDownscaleWhenUnlimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b := dec.Bounds(); b.Dx() != 800 || b.Dy() != 400 {
-		t.Fatalf("resolusi harus asli 800x400, dapat %v", b)
+		t.Fatalf("resolution must stay 800x400, got %v", b)
 	}
 }
 
@@ -81,22 +81,22 @@ func TestToWebPFromWebP(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(second[:4]) != "RIFF" {
-		t.Fatal("output bukan WebP")
+		t.Fatal("output is not WebP")
 	}
 }
 
 func TestToWebPRejects(t *testing.T) {
 	for name, data := range map[string][]byte{
-		"doc.pdf":  []byte("%PDF-1.4 rusak"),
+		"doc.pdf":  []byte("%PDF-1.4 broken"),
 		"run.exe":  []byte("MZ\x90\x00bin"),
-		"a.png":    []byte("\x89PNG\r\n\x1a\nrusak"),
+		"a.png":    []byte("\x89PNG\r\n\x1a\nbroken"),
 		"noext":    solidJPEG(t, 8, 8),
-		"x.svg":    []byte("bukan svg"),
-		"bad.jpg":  []byte("bukan jpeg"),
-		"bad.webp": []byte("RIFFxxxxWEBP rusak"),
+		"x.svg":    []byte("not svg"),
+		"bad.jpg":  []byte("not jpeg"),
+		"bad.webp": []byte("RIFFxxxxWEBP broken"),
 	} {
 		if _, err := ToWebP(data, name, 512); err == nil {
-			t.Fatalf("%s harus ditolak", name)
+			t.Fatalf("%s must be rejected", name)
 		}
 	}
 }

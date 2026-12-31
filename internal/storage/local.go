@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Local menyimpan file di direktori disk dan menyajikannya
-// lewat prefix URL (mis. /uploads).
+// Local stores files in a directory on disk and serves them under a URL
+// prefix (e.g. /uploads).
 type Local struct {
 	root   string
 	prefix string
@@ -25,7 +25,7 @@ func (l *Local) path(key string) (string, bool) {
 	if !ValidKey(key) {
 		return "", false
 	}
-	// filepath.Join + cek prefix menutup sisa celah traversal.
+	// filepath.Join plus a prefix check closes remaining traversal gaps.
 	p := filepath.Join(l.root, filepath.FromSlash(key))
 	abs, err := filepath.Abs(p)
 	if err != nil {

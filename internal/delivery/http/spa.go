@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// uploadsHandler menyajikan file upload lokal di /uploads/*.
-// Key bersifat content-addressed (uuid), jadi aman di-cache lama.
+// uploadsHandler serves local uploads at /uploads/*.
+// Keys are unique per upload (uuid), so they are safe to cache for long.
 func uploadsHandler(dir string) http.Handler {
 	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(dir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -18,22 +18,24 @@ func uploadsHandler(dir string) http.Handler {
 	})
 }
 
-// spaCSP melonggarkan CSP ketat API khusus untuk dokumen HTML: bundle
-// Vite dimuat dari origin yang sama, inline style (dipakai Tailwind dan
-// React) diizinkan, tapi framing tetap ditolak.
+// spaCSP relaxes the strict API CSP for HTML documents: the Vite bundle loads
+// from the same origin and inline styles (used by Tailwind and React) are
+// allowed, but framing is still rejected.
 const spaCSP = "default-src 'self'; script-src 'self'; " +
-	"style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+	"style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; " +
 	"font-src 'self'; connect-src 'self'; " +
-	"frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	"frame-ancestors 'none'; base-uri 'self'; " +
+	// The GitHub App manifest is posted as a form to github.com.
+	"form-action 'self' https://github.com"
 
-// spaHandler menyajikan file statis frontend dengan fallback SPA:
-// path yang bukan file (mis. /users) dikembalikan ke index.html agar
-// react-router mengambil alih routing di sisi klien.
+// spaHandler serves the static frontend with an SPA fallback: paths that are
+// not files (e.g. /login) get index.html so that react-router can route them
+// on the client.
 func spaHandler(dist fs.FS) http.Handler {
 	root, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "frontend belum dibuild (jalankan make web-build)", http.StatusServiceUnavailable)
+			http.Error(w, "frontend not built (run make web-build)", http.StatusServiceUnavailable)
 		})
 	}
 	files := http.FileServer(http.FS(root))
@@ -45,11 +47,11 @@ func spaHandler(dist fs.FS) http.Handler {
 			r.URL.Path = "/"
 		}
 		if p == "index.html" || strings.HasSuffix(p, ".html") {
-			// Timpa CSP ketat API: dokumen butuh script/style sendiri.
+			// Override the strict API CSP: the document needs its own scripts and styles.
 			w.Header().Set("Content-Security-Policy", spaCSP)
 			w.Header().Set("Cache-Control", "no-cache")
 		} else if strings.HasPrefix("/"+p, "/assets/") {
-			// Aset Vite ber-hash: aman di-cache lama.
+			// Hashed Vite assets: safe to cache for long.
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		files.ServeHTTP(w, r)

@@ -6,15 +6,15 @@ import (
 )
 
 const (
-	// CookieName menyimpan token CSRF (bisa dibaca JS untukSPA).
+	// CookieName holds the CSRF token (readable by the SPA's JS).
 	CookieName = "csrf_token"
-	// HeaderName yang wajib dikirim frontend tiap request unsafe.
+	// HeaderName must be sent by the frontend on every unsafe request.
 	HeaderName = "X-CSRF-Token"
-	// FieldName alternatif via form.
+	// FieldName is the form alternative.
 	FieldName = "csrf_token"
 )
 
-// GenerateToken membuat token acak 32 byte (base64url, 43 char).
+// GenerateToken creates a random 32-byte token (base64url, 43 chars).
 func GenerateToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {

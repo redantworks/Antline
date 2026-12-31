@@ -1,27 +1,32 @@
 package handler
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/redantworks/redantworks-go-boilerplate/internal/delivery/http/middleware"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/domain"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/pkg/csrf"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/pkg/jwt"
-	"github.com/redantworks/redantworks-go-boilerplate/internal/usecase"
+	"github.com/redantworks/antline/internal/delivery/http/middleware"
+	"github.com/redantworks/antline/internal/domain"
+	"github.com/redantworks/antline/internal/pkg/csrf"
+	"github.com/redantworks/antline/internal/pkg/jwt"
+	"github.com/redantworks/antline/internal/usecase"
 )
 
-// CookieOptions mengontrol atribut cookie auth. Secure=true wajib di production.
+// CookieOptions controls auth cookie attributes. Secure must be true in production.
 type CookieOptions struct {
 	Secure bool
 	Domain string
 }
 
-// stateCookie menyimpan state anti-CSRF untuk dansa OAuth.
+const providerTimeout = 15 * time.Second
+
+// stateCookie holds the anti-CSRF state of the OAuth flow.
 const stateCookie = "oauth_state"
 
 type AuthHandler struct {
@@ -40,7 +45,7 @@ func NewAuthHandler(oidcUC *usecase.OIDCUsecase, tokens *jwt.Maker, oauth *oauth
 	}
 }
 
-// OIDCLogin memulai login via provider luar.
+// OIDCLogin starts a login with the external provider.
 func (h *AuthHandler) OIDCLogin(w http.ResponseWriter, r *http.Request) {
 	state, err := csrf.GenerateToken()
 	if err != nil {
@@ -59,8 +64,8 @@ func (h *AuthHandler) OIDCLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.oauth.AuthCodeURL(state), http.StatusFound)
 }
 
-// Callback menerima code dari provider, menautkan user, lalu mengarahkan
-// ke frontend: admin ke /users, sisanya ke /.
+// Callback receives the provider's code, signs the user in, and redirects
+// to the frontend.
 func (h *AuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	want, err := r.Cookie(stateCookie)
 	if err != nil || want.Value == "" {
@@ -78,7 +83,11 @@ func (h *AuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	oauthTok, err := h.oauth.Exchange(r.Context(), r.URL.Query().Get("code"))
+	// The exchange and the key fetch call the provider; the code works once, so
+	// neither is retried.
+	ctx, cancel := context.WithTimeout(r.Context(), providerTimeout)
+	defer cancel()
+	oauthTok, err := h.oauth.Exchange(ctx, r.URL.Query().Get("code"))
 	if err != nil {
 		Fail(w, domain.ErrUnauthorized)
 		return
@@ -88,7 +97,7 @@ func (h *AuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		Fail(w, domain.ErrUnauthorized)
 		return
 	}
-	idTok, err := h.verifier.Verify(r.Context(), rawID)
+	idTok, err := h.verifier.Verify(ctx, rawID)
 	if err != nil {
 		Fail(w, domain.ErrUnauthorized)
 		return
@@ -99,21 +108,22 @@ func (h *AuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		Name          string `json:"name"`
 		Picture       string `json:"picture"`
 	}
-	if err := idTok.Claims(&claims); err != nil || claims.Email == "" {
+	if err := idTok.Claims(&claims); err != nil {
 		Fail(w, domain.ErrUnauthorized)
 		return
 	}
-	if claims.EmailVerified != nil && !*claims.EmailVerified {
-		Fail(w, domain.ErrUnauthorized)
-		return
-	}
-
-	user, err := h.oidc.EnsureUser(claims.Email, claims.Name, claims.Picture)
+	user, err := h.oidc.SignIn(domain.Identity{
+		Subject:       idTok.Subject,
+		Email:         claims.Email,
+		EmailVerified: claims.EmailVerified != nil && *claims.EmailVerified,
+		Name:          claims.Name,
+		AvatarURL:     claims.Picture,
+	})
 	if err != nil {
 		Fail(w, err)
 		return
 	}
-	signed, err := h.tokens.Sign(user.ID, user.Role)
+	signed, err := h.tokens.Sign(user.ID)
 	if err != nil {
 		Fail(w, err)
 		return
@@ -123,31 +133,36 @@ func (h *AuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target := h.frontend + "/"
-	if user.IsAdmin() {
-		target = h.frontend + "/users"
-	}
-	http.Redirect(w, r, target, http.StatusFound)
+	http.Redirect(w, r, h.frontend+"/", http.StatusFound)
 }
 
-// Logout menghapus cookie sesi di sisi browser.
+// Logout clears the session cookies in the browser.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	h.clearCookie(w, "access_token", true)
 	h.clearCookie(w, csrf.CookieName, false)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Me mengembalikan klaim sesi aktif (dipakai guard frontend).
+// Me returns the signed-in user (used by the frontend route guard).
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	c, ok := middleware.Claims(r)
 	if !ok {
 		Fail(w, domain.ErrUnauthorized)
 		return
 	}
-	OK(w, c)
+	u, err := h.oidc.User(c.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		Fail(w, domain.ErrUnauthorized)
+		return
+	}
+	if err != nil {
+		Fail(w, err)
+		return
+	}
+	OK(w, u)
 }
 
-// IssueCSRF memberi token CSRF untuk SPA sebelum request unsafe pertama.
+// IssueCSRF gives the SPA a CSRF token before its first unsafe request.
 func (h *AuthHandler) IssueCSRF(w http.ResponseWriter, r *http.Request) {
 	tok, err := csrf.GenerateToken()
 	if err != nil {
@@ -161,13 +176,13 @@ func (h *AuthHandler) IssueCSRF(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   h.tokens.MaxAgeSeconds(),
 		SameSite: http.SameSiteLaxMode,
 		Secure:   h.cookies.Secure,
-		// Sengaja TIDAK httpOnly: dibaca JS lalu dikirim sebagai header.
+		// Deliberately NOT httpOnly: JS reads it and sends it back as a header.
 	})
 	OK(w, map[string]any{"csrf_token": tok})
 }
 
-// setSessionCookies menyimpan JWT di cookie httpOnly dan menerbitkan
-// token CSRF pasangannya. Mengembalikan token CSRF untuk disimpan SPA.
+// setSessionCookies stores the JWT in an httpOnly cookie and issues the
+// matching CSRF token, which it returns for the SPA to keep.
 func (h *AuthHandler) setSessionCookies(w http.ResponseWriter, jwtToken string) (string, error) {
 	csrfToken, err := csrf.GenerateToken()
 	if err != nil {

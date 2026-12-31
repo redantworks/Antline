@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// TestS3MinIO memakai MinIO lokal sebagai S3-compatible.
-// Jalan hanya bila TEST_MINIO=1, mis:
+// TestS3MinIO uses a local MinIO as the S3-compatible service.
+// It runs only when TEST_MINIO=1, e.g.:
 // TEST_MINIO=1 MINIO_ENDPOINT=http://localhost:9000 go test ./internal/storage/ -run TestS3MinIO -v
 func TestS3MinIO(t *testing.T) {
 	if os.Getenv("TEST_MINIO") == "" {
-		t.Skip("tanpa TEST_MINIO=1")
+		t.Skip("TEST_MINIO=1 not set")
 	}
 	endpoint := os.Getenv("MINIO_ENDPOINT")
 	if endpoint == "" {
@@ -34,7 +34,7 @@ func TestS3MinIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := "avatar/123e4567-e89b-12d3-a456-426614174000.webp"
-	data := []byte("RIFFxxxxWEBP-palsu")
+	data := []byte("RIFFxxxxWEBP-fake")
 
 	if err := s.Put(ctx, key, data, "image/webp"); err != nil {
 		t.Fatal(err)
@@ -51,6 +51,6 @@ func TestS3MinIO(t *testing.T) {
 	}
 	ok, _ = s.Exists(ctx, key)
 	if ok {
-		t.Fatal("setelah Delete harus false")
+		t.Fatal("must be false after Delete")
 	}
 }
