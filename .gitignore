@@ -1,0 +1,12 @@
+.env
+uploads/
+*.exe
+/api
+redantworks-api
+node_modules/
+web/dist/
+web/.vite/
+.DS_Store
+.idea/
+.vscode/
+web/tsconfig.tsbuildinfo
