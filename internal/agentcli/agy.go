@@ -32,8 +32,8 @@ var agyModel = regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)+$`)
 // keyring, which the runner does not have.
 const agyFileStorage = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true"
 
-// agyTokenFiles hold a Google sign-in. 1.6.7 reads the first one and also
-// removes the second on logout.
+// agyTokenFiles hold a Google sign-in. 1.6.7 writes the second one at sign-in
+// but a later process reads only the first one.
 var agyTokenFiles = []string{
 	".gemini/antigravity-cli/antigravity-oauth-token",
 	".gemini/antigravity-cli/antigravity-oauth-token-unified",
@@ -79,7 +79,40 @@ func (a *agy) environ() ([]string, error) {
 		}
 		return append(env, "GEMINI_API_KEY="+key), nil
 	}
+	if err := a.exposeToken(); err != nil {
+		return nil, fmt.Errorf("agy sign-in: %w", err)
+	}
 	return append(env, agyFileStorage), nil
+}
+
+// exposeToken copies the sign-in to the name agy reads. A file already there is
+// kept: agy may have refreshed it.
+func (a *agy) exposeToken() error {
+	read, written := filepath.Join(a.home, agyTokenFiles[0]), filepath.Join(a.home, agyTokenFiles[1])
+	if _, err := os.Lstat(read); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	info, err := os.Lstat(written)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(written)
+	if err != nil {
+		return err
+	}
+	return writePrivate(read, raw)
+}
+
+func (a *agy) removeTokens() error {
+	for _, rel := range agyTokenFiles {
+		if err := os.Remove(filepath.Join(a.home, rel)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("agy sign-in: %w", err)
+		}
+	}
+	return nil
 }
 
 // Check trusts a stored API key: it creates no account session to query, and
@@ -312,7 +345,11 @@ func (a *agy) Logout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return a.manage(ctx, env, "", "logout")
+	if err := a.manage(ctx, env, "", "logout"); err != nil {
+		return err
+	}
+	// A file left behind would sign the next call back in.
+	return a.removeTokens()
 }
 
 // Isolated is false: repository hooks and MCP servers live in .agents/, and no

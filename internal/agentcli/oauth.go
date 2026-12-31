@@ -77,9 +77,13 @@ func (m *muse) OAuth(provider string) (Flow, error) {
 
 // OAuth signs in with a Google account: the browser ends on a page that shows a
 // code to paste back. The stored API key is left out of the environment and
-// removed on success, since it would win over the new login.
+// removed on success, since it would win over the new login. An earlier sign-in
+// is removed from this HOME, so that no stale file of it outlives the new one.
 func (a *agy) OAuth(provider string) (Flow, error) {
 	if err := a.noProvider(provider); err != nil {
+		return Flow{}, err
+	}
+	if err := a.removeTokens(); err != nil {
 		return Flow{}, err
 	}
 	env := a.env("AGY_CLI_DISABLE_AUTO_UPDATE=true", agyFileStorage)
