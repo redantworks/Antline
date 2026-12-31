@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Download } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Confirm, ErrorAlert } from "@/components/common";
 import { installCli, scanClis } from "@/features/clis/api";
@@ -65,9 +66,9 @@ export function InstallPanel(props: {
         </Alert>
       )}
       {install.log.length > 0 && (
-        <pre role="log" className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs">
-          {install.log.join("\n")}
-        </pre>
+        <ScrollArea className="max-h-32 rounded-md bg-muted" viewportProps={{ role: "log" }}>
+          <pre className="whitespace-pre-wrap break-all p-2 text-xs">{install.log.join("\n")}</pre>
+        </ScrollArea>
       )}
       {running ? (
         <p className="flex items-center gap-2 text-muted-foreground">

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetContent,
@@ -109,9 +110,14 @@ export function AppLayout() {
     <div className="flex min-h-screen">
       {/* The column is as tall as the page; its content stays in view. */}
       <aside className="hidden w-60 shrink-0 border-r bg-card lg:block">
-        <div className="sticky top-0 flex max-h-screen flex-col gap-6 overflow-y-auto p-4">
-          <Brand />
-          <Nav />
+        {/* Radix sets position on the scroll area, so sticky goes around it. */}
+        <div className="sticky top-0">
+          <ScrollArea className="max-h-screen">
+            <div className="flex flex-col gap-6 p-4">
+              <Brand />
+              <Nav />
+            </div>
+          </ScrollArea>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

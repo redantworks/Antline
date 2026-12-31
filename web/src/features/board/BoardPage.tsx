@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   ErrorAlert,
   Loading,
@@ -120,29 +121,31 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
                 <span className="truncate" title={column.name}>{column.name}</span>
                 <Badge variant="outline" className="bg-card">{matching.length}</Badge>
               </h2>
-              <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-0.5 [scrollbar-width:thin]">
-                {cards.map((card) => (
-                  <div
-                    key={card.id}
-                    onDragStart={() => {
-                      dragged.current = card.id;
-                    }}
-                  >
-                    <ItemCard
-                      item={card}
-                      column={column}
-                      project={projectId === null ? names.get(card.project_id) : undefined}
-                      draggable={projectId !== null && card.status === "todo"}
-                      onChange={apply}
-                    />
-                  </div>
-                ))}
-                {(hidden > 0 || (allDone && column.statuses.join() === "done")) && (
-                  <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setAllDone(!allDone)}>
-                    {hidden > 0 ? `Show all ${matching.length}` : "Show fewer"}
-                  </Button>
-                )}
-              </div>
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-2 p-0.5 pr-2">
+                  {cards.map((card) => (
+                    <div
+                      key={card.id}
+                      onDragStart={() => {
+                        dragged.current = card.id;
+                      }}
+                    >
+                      <ItemCard
+                        item={card}
+                        column={column}
+                        project={projectId === null ? names.get(card.project_id) : undefined}
+                        draggable={projectId !== null && card.status === "todo"}
+                        onChange={apply}
+                      />
+                    </div>
+                  ))}
+                  {(hidden > 0 || (allDone && column.statuses.join() === "done")) && (
+                    <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setAllDone(!allDone)}>
+                      {hidden > 0 ? `Show all ${matching.length}` : "Show fewer"}
+                    </Button>
+                  )}
+                </div>
+              </ScrollArea>
             </section>
           );
         })}
@@ -186,13 +189,20 @@ function Scroller({ children }: { children: ReactNode }) {
           </Button>
         </div>
       )}
-      <div
-        ref={node}
-        onScroll={measure}
-        className="grid min-h-0 flex-1 snap-x snap-proximity grid-flow-col grid-rows-1 auto-cols-[85%] gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] sm:auto-cols-[minmax(11rem,1fr)]"
+      <ScrollArea
+        orientation="horizontal"
+        className="min-h-0 flex-1"
+        viewportProps={{
+          ref: node,
+          onScroll: measure,
+          // The grid takes the viewport's size, not that of its columns.
+          className: "snap-x snap-proximity [&>div]:!flex [&>div]:h-full",
+        }}
       >
-        {children}
-      </div>
+        <div className="grid min-w-0 flex-1 grid-flow-col grid-rows-1 auto-cols-[85%] gap-3 pb-3 sm:auto-cols-[minmax(11rem,1fr)]">
+          {children}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { AddProject } from "@/features/projects/AddProject";
 import { forgetAdd, rememberAdd } from "@/features/projects/addIntent";
 import type { Project } from "@/lib/types";
@@ -29,25 +30,27 @@ export function AddProjectDialog(props: {
           <DialogTitle>Add project</DialogTitle>
           <DialogDescription>Connect a GitHub repository to Antline.</DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 sm:p-6">
-          {props.installRequested && (
-            <Alert>
-              <AlertDescription>
-                Installation requested. The organization appears below once an owner approves it.
-              </AlertDescription>
-            </Alert>
-          )}
-          <AddProject
-            projects={props.projects}
-            onAdded={props.onAdded}
-            onLeave={() => rememberAdd()}
-            errorAction={
-              <Link to="/settings" className="text-sm underline underline-offset-4" onClick={() => rememberAdd()}>
-                Check the GitHub connection in Settings
-              </Link>
-            }
-          />
-        </div>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-3 p-4 [overflow-wrap:anywhere] sm:p-6">
+            {props.installRequested && (
+              <Alert>
+                <AlertDescription>
+                  Installation requested. The organization appears below once an owner approves it.
+                </AlertDescription>
+              </Alert>
+            )}
+            <AddProject
+              projects={props.projects}
+              onAdded={props.onAdded}
+              onLeave={() => rememberAdd()}
+              errorAction={
+                <Link to="/settings" className="text-sm underline underline-offset-4" onClick={() => rememberAdd()}>
+                  Check the GitHub connection in Settings
+                </Link>
+              }
+            />
+          </div>
+        </ScrollArea>
       </DialogContent>
     </Dialog>
   );

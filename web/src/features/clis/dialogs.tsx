@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Choice, ErrorAlert, Field } from "@/components/common";
@@ -152,7 +153,9 @@ export function TestDialog(props: { cli: CLI; onClose: () => void }) {
                 {result.ok ? "Passed" : "Failed"} in {(result.duration_ms / 1000).toFixed(1)} s
               </AlertTitle>
               <AlertDescription>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap">{result.output}</pre>
+                <ScrollArea className="max-h-64">
+                  <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{result.output}</pre>
+                </ScrollArea>
               </AlertDescription>
             </Alert>
           )}

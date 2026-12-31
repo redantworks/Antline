@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { label, runBy } from "@/lib/format";
 import type { Run } from "@/lib/types";
 
@@ -13,14 +14,16 @@ export function CheckList({ checks }: { checks: Run["checks"] }) {
         <Card key={i}>
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-3 font-mono text-sm">
-              {c.command}
-              <Badge variant={c.exit_code === 0 ? "done" : "needs"}>
+              <span className="min-w-0 break-all">{c.command}</span>
+              <Badge className="shrink-0 whitespace-nowrap" variant={c.exit_code === 0 ? "done" : "needs"}>
                 {c.exit_code === 0 ? "Passed" : `Failed (${c.exit_code})`}
               </Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{c.output}</pre>
+            <ScrollArea className="max-h-64">
+              <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs">{c.output}</pre>
+            </ScrollArea>
           </CardContent>
         </Card>
       ))}
@@ -37,7 +40,7 @@ export function ReviewList({ runs }: { runs: Run[] }) {
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-3 text-sm">
               {runBy(run.agent)}
-              <Badge variant={run.verdict?.verdict === "pass" ? "done" : "needs"}>
+              <Badge className="shrink-0 whitespace-nowrap" variant={run.verdict?.verdict === "pass" ? "done" : "needs"}>
                 {label(run.verdict?.verdict ?? "")}
               </Badge>
             </CardTitle>

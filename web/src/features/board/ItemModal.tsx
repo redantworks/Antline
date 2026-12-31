@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Choice, ErrorAlert, Field, Loading } from "@/components/common";
 import { listAgents } from "@/features/agents/api";
@@ -113,133 +114,135 @@ function Detail({ id }: { id: number }) {
           <GitHubLinks item={item} />
         </div>
       </DialogHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-6">
-        <ErrorAlert error={detail.error ?? streamError} />
-        <p className="break-words text-sm text-muted-foreground">
-          {item.agent?.name ?? "No agent"} · {money(item.cost_usd)}
-          {item.branch && ` · ${item.branch}`} · updated {time(item.updated_at)}
-        </p>
-        {reasonIsError(item) ? (
-          <ErrorAlert error={item.reason} />
-        ) : (
-          item.reason && <p className="text-sm text-muted-foreground">{item.reason}</p>
-        )}
-        {item.blocked && <p className="text-sm text-muted-foreground">Not starting: {item.blocked}</p>}
-        {!item.diff_complete && item.pr_number > 0 && item.status !== "done" && (
-          <p className="text-sm text-destructive">
-            The diff below is incomplete, so approval is disabled here. Review and merge on GitHub.
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-4 p-4 [overflow-wrap:anywhere] sm:px-6">
+          <ErrorAlert error={detail.error ?? streamError} />
+          <p className="break-words text-sm text-muted-foreground">
+            {item.agent?.name ?? "No agent"} · {money(item.cost_usd)}
+            {item.branch && ` · ${item.branch}`} · updated {time(item.updated_at)}
           </p>
-        )}
-        {item.status !== "done" && <Placement item={item} onChange={reload} />}
-        {item.reply_draft && <ReplyDraft text={item.reply_draft} />}
+          {reasonIsError(item) ? (
+            <ErrorAlert error={item.reason} />
+          ) : (
+            item.reason && <p className="text-sm text-muted-foreground">{item.reason}</p>
+          )}
+          {item.blocked && <p className="text-sm text-muted-foreground">Not starting: {item.blocked}</p>}
+          {!item.diff_complete && item.pr_number > 0 && item.status !== "done" && (
+            <p className="text-sm text-destructive">
+              The diff below is incomplete, so approval is disabled here. Review and merge on GitHub.
+            </p>
+          )}
+          {item.status !== "done" && <Placement item={item} onChange={reload} />}
+          {item.reply_draft && <ReplyDraft text={item.reply_draft} />}
 
-        <Tabs defaultValue="plan">
-          <TabsList className="h-auto max-w-full justify-start overflow-x-auto max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:[&>*]:flex-1">
-            <TabsTrigger value="plan">Plan and tasks</TabsTrigger>
-            <TabsTrigger value="log">Live log</TabsTrigger>
-            <TabsTrigger value="diff">Diff</TabsTrigger>
-            <TabsTrigger value="verification">Verification</TabsTrigger>
-            <TabsTrigger value="review">Review</TabsTrigger>
-          </TabsList>
+          <Tabs defaultValue="plan">
+            <TabsList className="h-auto max-w-full flex-wrap justify-start max-sm:flex max-sm:w-full max-sm:[&>*]:flex-1">
+              <TabsTrigger value="plan">Plan and tasks</TabsTrigger>
+              <TabsTrigger value="log">Live log</TabsTrigger>
+              <TabsTrigger value="diff">Diff</TabsTrigger>
+              <TabsTrigger value="verification">Verification</TabsTrigger>
+              <TabsTrigger value="review">Review</TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="plan" className="flex flex-col gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Description</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap break-words text-sm">{item.body || "No description."}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Orchestrator plan</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3 text-sm">
-                {!plan ? (
-                  <p className="text-muted-foreground">No plan yet.</p>
-                ) : (
-                  <>
-                    <div>
-                      <Badge variant="outline">{label(plan.classification)}</Badge> {plan.summary}
-                    </div>
-                    <ol className="flex list-decimal flex-col gap-2 pl-5">
-                      {plan.tasks.map((t, i) => (
-                        <li key={i}>
-                          <p className="font-medium">
-                            {t.title}{" "}
-                            <Badge variant={STEP_BADGE[steps[i] ?? "not_started"]}>
-                              {label(steps[i] ?? "not_started")}
-                            </Badge>
-                          </p>
-                          <p className="whitespace-pre-wrap text-muted-foreground">{t.instructions}</p>
-                        </li>
+            <TabsContent value="plan" className="flex flex-col gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Description</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="whitespace-pre-wrap break-words text-sm">{item.body || "No description."}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Orchestrator plan</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3 text-sm">
+                  {!plan ? (
+                    <p className="text-muted-foreground">No plan yet.</p>
+                  ) : (
+                    <>
+                      <div>
+                        <Badge variant="outline">{label(plan.classification)}</Badge> {plan.summary}
+                      </div>
+                      <ol className="flex list-decimal flex-col gap-2 pl-5">
+                        {plan.tasks.map((t, i) => (
+                          <li key={i}>
+                            <p className="font-medium">
+                              {t.title}{" "}
+                              <Badge variant={STEP_BADGE[steps[i] ?? "not_started"]}>
+                                {label(steps[i] ?? "not_started")}
+                              </Badge>
+                            </p>
+                            <p className="whitespace-pre-wrap text-muted-foreground">{t.instructions}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Tasks</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3 text-sm">
+                  {item.tasks.length === 0 && <p className="text-muted-foreground">No tasks yet.</p>}
+                  {item.tasks.map((t) => (
+                    <div key={t.id} className="flex flex-col gap-1">
+                      <div>
+                        <Badge variant={t.state === "failed" ? "needs" : t.state === "succeeded" ? "done" : "secondary"}>
+                          {label(t.state)}
+                        </Badge>{" "}
+                        {label(t.kind)}: {t.title || "—"}
+                        {t.attempt > 1 && ` (attempt ${t.attempt})`}
+                      </div>
+                      {t.runs.map((r) => (
+                        <RunLine key={r.id} run={r} />
                       ))}
-                    </ol>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Tasks</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3 text-sm">
-                {item.tasks.length === 0 && <p className="text-muted-foreground">No tasks yet.</p>}
-                {item.tasks.map((t) => (
-                  <div key={t.id} className="flex flex-col gap-1">
-                    <div>
-                      <Badge variant={t.state === "failed" ? "needs" : t.state === "succeeded" ? "done" : "secondary"}>
-                        {label(t.state)}
-                      </Badge>{" "}
-                      {label(t.kind)}: {t.title || "—"}
-                      {t.attempt > 1 && ` (attempt ${t.attempt})`}
                     </div>
-                    {t.runs.map((r) => (
-                      <RunLine key={r.id} run={r} />
-                    ))}
+                  ))}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="log" className="flex flex-col gap-3">
+              {!selected ? (
+                <p className="text-sm text-muted-foreground">No runs yet.</p>
+              ) : (
+                <>
+                  <div className="w-full max-w-md">
+                    <Choice
+                      label="Run"
+                      value={String(selected.run.id)}
+                      onChange={(v) => setPicked(Number(v))}
+                      options={runs.map(({ task, run }) => ({
+                        value: String(run.id),
+                        label: `Run ${run.id}: ${label(task.kind)} by ${run.agent.name} (${run.state})`,
+                      }))}
+                    />
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  <RunLog key={selected.run.id} runId={selected.run.id} onEnd={() => {
+                    if (selected.run.state === "running") reload();
+                  }} />
+                </>
+              )}
+            </TabsContent>
 
-          <TabsContent value="log" className="flex flex-col gap-3">
-            {!selected ? (
-              <p className="text-sm text-muted-foreground">No runs yet.</p>
-            ) : (
-              <>
-                <div className="w-full max-w-md">
-                  <Choice
-                    label="Run"
-                    value={String(selected.run.id)}
-                    onChange={(v) => setPicked(Number(v))}
-                    options={runs.map(({ task, run }) => ({
-                      value: String(run.id),
-                      label: `Run ${run.id}: ${label(task.kind)} by ${run.agent.name} (${run.state})`,
-                    }))}
-                  />
-                </div>
-                <RunLog key={selected.run.id} runId={selected.run.id} onEnd={() => {
-                  if (selected.run.state === "running") reload();
-                }} />
-              </>
-            )}
-          </TabsContent>
+            <TabsContent value="diff">
+              <DiffView diff={item.diff} />
+            </TabsContent>
 
-          <TabsContent value="diff">
-            <DiffView diff={item.diff} />
-          </TabsContent>
+            <TabsContent value="verification" className="flex flex-col gap-3">
+              <CheckList checks={checks} />
+            </TabsContent>
 
-          <TabsContent value="verification" className="flex flex-col gap-3">
-            <CheckList checks={checks} />
-          </TabsContent>
-
-          <TabsContent value="review" className="flex flex-col gap-3">
-            <ReviewList runs={reviews.map((r) => r.run)} />
-          </TabsContent>
-        </Tabs>
-      </div>
+            <TabsContent value="review" className="flex flex-col gap-3">
+              <ReviewList runs={reviews.map((r) => r.run)} />
+            </TabsContent>
+          </Tabs>
+        </div>
+      </ScrollArea>
       {item.actions.length > 0 && (
         <div className="shrink-0 border-t p-4 sm:px-6">
           <ItemActions item={item} headSha={item.head_sha} onChange={reload} />

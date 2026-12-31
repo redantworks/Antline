@@ -1,18 +1,24 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
 >(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
+  // Tables stack below md, where their text must wrap rather than widen them.
+  <ScrollArea
+    orientation="horizontal"
+    className="w-full"
+    viewportProps={{ className: "max-md:[&>div]:!block" }}
+  >
     <table
       ref={ref}
       className={cn("w-full caption-bottom text-sm", className)}
       {...props}
     />
-  </div>
+  </ScrollArea>
 ))
 Table.displayName = "Table"
 
