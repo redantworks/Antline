@@ -56,17 +56,21 @@ Success measures (first 4 weeks):
 
 | CLI | Version* | Run | Output | Model list | Login |
 |---|---|---|---|---|---|
-| Claude Code | 2.1.358 | `claude -p` | `--output-format stream-json --verbose` | aliases + free text | `claude setup-token` token or API key |
-| Codex CLI | 0.177.3 | `codex exec -s workspace-write` | `--json` | `codex debug models` | `codex login --with-api-key` |
-| OpenCode | 2.5.1 | `opencode run --standalone --auto` | `--format json` | `opencode models` | `opencode auth login` / `import` |
-| Muse Code | 1.5.5 | `muse exec --approval-mode never` | `--json` | `muse exec --list-models` | `muse auth set --api-key-stdin` |
-| Antigravity CLI | **unverified** (not installed) | `agy --input-format stream-json --mode accept-edits --sandbox` | `--output-format stream-json` | `agy models` | Gemini API key, or `agy login` by hand |
+| Claude Code | 2.1.358 | `claude -p` | `--output-format stream-json --verbose` | aliases + free text | `claude auth login` (subscription); setup token or API key |
+| Codex CLI | 0.177.3 | `codex exec -s workspace-write` | `--json` | `codex debug models` | `codex login --device-auth` (ChatGPT); API key |
+| OpenCode | 2.5.1 | `opencode run --standalone --auto` | `--format json` | `opencode models` | `opencode auth login` device flow; `import` |
+| Muse Code | 1.5.5 | `muse exec --approval-mode never` | `--json` | `muse exec --list-models` | `muse login` (device code); API key |
+| Antigravity CLI | **unverified** (not installed) | `agy --input-format stream-json --mode accept-edits --sandbox` | `--output-format stream-json` | `agy models` | Gemini API key only |
 
 \* Installed on the development machine. Commands come from `--help`; **none has been tested end to end**. Antigravity CLI is taken from its documentation only and was never run. It is **write jobs only** (no read-only mode, so it cannot plan or review: the orchestrator and reviewer roles are rejected for it, and it cannot be tested from the web) and **not isolated** from repository configuration (collaborator items only).
 
-**Detection.** The runner detects each binary (in `PATH`, `~/.local/bin`, `~/.opencode/bin`, or a manual path), its version, login status, and model list: on startup, every 5 minutes, and through a **Rescan** button. Status: `ready`, `not_logged_in`, `error`, `not_installed`. Only `ready` CLIs can be used. v1 does not install CLIs from the web.
+**Login.** On the CLIs page, **Sign in** drives the CLI's own OAuth or subscription login from the browser of a user whose server has none: the page shows the CLI's link and device code, or takes the code the browser shows back to the CLI. API key or token stays as the alternative. A CLI without a headless flow (agy) offers only the key, and the page says why. Flows that wait for a `localhost` callback are not offered.
 
-**Model** is optional; empty means the CLI default. If fetching the model list fails, use free text.
+**Detection.** The runner detects each binary (in `PATH`, `~/.local/bin`, `~/.opencode/bin`, or a manual path), its version, login status, and model list: on startup, every 5 minutes, and through a **Rescan** button. Status: `ready`, `not_logged_in`, `error`, `not_installed`. Only `ready` CLIs can be used.
+
+**Install.** A CLI that is not detected can be installed with **Install** on the CLIs page, after a confirmation that names the source. A separate installer service, running as its own unprivileged user that alone owns `/opt/antline/cli`, downloads one pinned official release per CLI, checks its size and checksum, and switches to it only if everything succeeds. It runs no script and no downloaded program, and takes only a CLI name. Agent and verification jobs cannot write what it installs. There is no version choice and no upgrade or uninstall from the web.
+
+**Model** is optional; empty means the CLI default. It is picked from a dropdown of the detected models (aliases for Claude); **Custom…** takes any other name, also when the list is empty.
 
 **Adapter**, one per CLI:
 
@@ -213,7 +217,7 @@ Card statuses are used by the harness and are **fixed**. Columns are only the vi
 | Board | Filter by project; search by title or number |
 | Card detail | Orchestrator plan, tasks, live log, diff, verification, review |
 | Agents | Manage team and presets |
-| CLIs | Status, version, login/logout, scan, **Test** button |
+| CLIs | Status, version, sign-in (OAuth) or API key, logout, scan, **Install** (when not detected), **Test** button |
 | Project | Manual/auto approval, kanban columns, verification, auto processing, limits, pause |
 | Settings | GitHub connection, global limits, **pause all** |
 | Activity | Action and cost history |
@@ -225,7 +229,7 @@ UI components come from shadcn, per the boilerplate `CLAUDE.md`.
 Boilerplate structure (`domain → repository → usecase → delivery/http`), plus:
 
 ```text
-cmd/antline             api, worker, runner
+cmd/antline             api, worker, runner (agent, verify, install)
 internal/agentcli       one adapter per CLI
 internal/orchestrator   state machine and delegation
 internal/github         GitHub App and REST
@@ -253,6 +257,8 @@ This application runs code based on text from the internet.
 - The harness never runs Git in a directory an agent has written to; changes are passed back as a patch.
 - Changes to `.github/workflows/` or `.github/actions/` go to **Needs You**.
 - Secrets are encrypted (AES-GCM), write-only in the UI, and redacted from logs.
+- CLIs installed from the web are owned by the installer user; jobs cannot change them. Recipes are pinned in code, the client sends only a CLI name, and every install is audited.
+- A CLI sign-in shows only https links on that CLI's own hosts; its output is never logged.
 - CPU, memory, and time limits; the whole process group is killed on completion.
 
 With `auto_approval` on, agent code reaches the main branch without a human reading it. Instructions injected through an issue or PR can get through if the reviewer is also fooled. The risk is highest on public repos, especially with `auto_approval_external`.

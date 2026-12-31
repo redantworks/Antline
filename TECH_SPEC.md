@@ -6,7 +6,7 @@ Items marked **(verify)** are assumptions to prove before relying on them.
 
 ## 1. Processes
 
-One Go binary, four services, three Linux users.
+One Go binary, five services, four Linux users.
 
 ```text
 browser ──HTTPS──> api ──┐
@@ -24,6 +24,7 @@ browser ──HTTPS──> api ──┐
 | Worker | `antline worker` | `antline` | same, plus GitHub App key |
 | Agent runner | `antline runner --role=agent` | `antline-agent` | CLI credentials |
 | Verify runner | `antline runner --role=verify` | `antline-verify` | nothing |
+| CLI installer | `antline runner --role=install` | `antline-installer` | nothing; alone owns `/opt/antline/cli` |
 
 No service has sudo. Separate runner services give user isolation without privilege switching. Verification executes repository code, so it must not be able to read CLI credentials.
 
@@ -33,10 +34,28 @@ The runners serve HTTP over sockets in `/run/antline/`. In production systemd cr
 |---|---|
 | `GET /clis` | detection, version, login status, models |
 | `POST /clis/{name}/login`, `/logout` | credentials passed in the body, then to CLI stdin |
+| `POST /clis/{name}/oauth` | start the CLI's own OAuth login (section 6) |
+| `GET`/`DELETE /clis/{name}/oauth/{id}`, `POST .../input` | poll it, cancel it, pass it the pasted code |
 | `POST /jobs` | run a job; response streams NDJSON events |
 | `DELETE /jobs/{id}` | kill the job |
 
 The verify runner implements only `/jobs`.
+
+The installer has no `/jobs`. It has its own root-owned socket, `/run/antline/install/installer.sock`, and two endpoints: `GET /installs` and `POST /installs/{name}`, which reads no body.
+
+**Installer** (`runner/install.go`, `runner/recipes.go`). One recipe per CLI, fixed in code: version, artifact URL per architecture (linux amd64 and arm64), exact size and digest.
+
+| CLI | Version | Artifact | Digest taken from |
+|---|---|---|---|
+| claude | 2.1.358 | binary from `downloads.claude.ai/claude-code-releases` | SHA-256 in the release manifest, GPG signature checked when pinning |
+| codex | 0.177.3 | `codex-package-*-linux-musl.tar.gz` of GitHub release `rust-v0.177.3` | SHA-256 in `codex-package_SHA256SUMS` |
+| opencode | 2.5.1 | npm tarball `@opencode/cli-linux-x64-baseline` or `-arm64` | SHA-512 `dist.integrity` |
+| muse | 1.5.5-R11585.1 | binary from Meta's `lookaside.facebook.com` | SHA-256 in the release manifest (unsigned) |
+| agy | 1.6.7 | `tar.gz` from `storage.googleapis.com/antigravity-public` | SHA-512 in the release manifest (unsigned) |
+
+The download goes to a staging directory inside the CLI directory, over https only, with redirects limited to the recipe's hosts, three attempts with backoff for network errors, and 20 minutes in total. Archives may hold only regular files and directories with local paths. The new version is renamed into `<dir>/<name>/<version>+<random>` and `<dir>/bin/<name>` is switched with one rename; older versions are then removed. Any failure leaves the previous version. No program is executed. The agent runner appends `<dir>/bin` to its `PATH`; when activated it keeps it only if it cannot write it. Without socket activation the installer refuses to start unless `ANTLINE_ALLOW_INSECURE_INSTALL=1`, and the UI shows that isolation is off. The API audits the start (`cli.install`) and the outcome (`cli.install_done`, `cli.install_failed`), then rescans.
+
+Raising a version means updating the URL, size and digest together from the vendor's release metadata.
 
 ## 2. Code layout
 
@@ -174,11 +193,29 @@ Unified event:
 
 Login: Codex (`login --with-api-key` or `--with-access-token`, in Antline's `CODEX_HOME`; a manual login must set it too) and Muse (`auth set --api-key-stdin`) read the secret from stdin. A Claude setup token or API key is kept in a `0600` file and passed as `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. OpenCode accepts only `auth import` on stdin, so no key appears in argv.
 
-agy stores a Gemini API key in a `0600` file, passes it as `GEMINI_API_KEY` and sets `modelProvider: gemini` in the agent user's `~/.gemini/antigravity-cli/settings.json`. A Google sign-in is manual (`agy login`), is checked with `agy login --status`, and needs `DBUS_SESSION_BUS_ADDRESS`, which is passed only when no key is stored. `AGY_CLI_DISABLE_AUTO_UPDATE=true` is always set.
+agy stores a Gemini API key in a `0600` file, passes it as `GEMINI_API_KEY` and sets `modelProvider: gemini` in the agent user's `~/.gemini/antigravity-cli/settings.json`. A Google sign-in is manual (`agy login`, development only: a job gets no keyring), is checked with `agy login --status`, and needs `DBUS_SESSION_BUS_ADDRESS`, which is passed only when no key is stored. `AGY_CLI_DISABLE_AUTO_UPDATE=true` is always set.
+
+**OAuth login** (`agentcli.OAuther`, `runner/oauth.go`). Plain pipes; no flow needs a PTY.
+
+A job runs as the login's user and could write a fake link or code into the login CLI's output through `/proc`, so the agent runner never runs both: a login is refused while a job runs, a job is refused (`423`, the worker waits and retries) while a login is in progress, and what jobs left in the cgroup is killed before a login starts. Output with two different links or codes fails the login. The login process cannot be made undumpable: `execve` resets that.
+
+| CLI | Command | Link hosts | Back to the CLI | Success changes |
+|---|---|---|---|---|
+| claude | `auth login --claudeai` (`BROWSER=false`, no token variable) | `claude.ai`, `claude.com` | pasted code on stdin, after `Paste code here` | `.claude/.credentials.json`; the token file is removed |
+| codex | `login --device-auth` | `auth.openai.com` | nothing | `auth.json` in Antline's `CODEX_HOME` |
+| muse | `login` | `auth.meta.com` | nothing | `.config/muse/auth.json` |
+| opencode | `auth login <provider> --method <m> --standalone`: `openai` `chatgpt-headless`; `github-copilot`, `xai`, `opencode` `device` (Copilot adds `--answer deploymentType=github.com`) | the provider's | nothing | `opencode.db` |
+| agy | none: `agy login --no-browser` exists, but keeps the sign-in in the OS keyring | | | |
+
+- One session per CLI, in a fresh `HOME` seeded like any other call. API key login and logout of that CLI answer 409 meanwhile.
+- The session ends on success, failure, cancel, 15 minutes, 5 minutes without a poll, or runner shutdown; its process group and cgroup are killed, and it holds off the idle sweep until then.
+- The credential reaches the store only if the CLI exits 0 and a credential file changed.
+- The API never streams CLI output. It returns the state, the first https link on an allowed host (no user, port or backslash), the device code, and, after a failure or a rejected code, the CLI's last line with links and secrets removed. Output and the pasted code are not logged.
+- The browser polls every 1.5 s, with the random session ID that only the starter received.
 
 Model lists: `agy models`, `codex debug models`, `opencode models`, `muse exec --list-models`; Claude has none. Muse has no status command, so listing models is also its login check.
 
-**Unverified:** Codex success output (no recording: record after `codex login`); the effect of Codex `--disable` and `--ignore-user-config` on a model run; `--output-schema` with Codex; Claude write mode with `--allowedTools`, `--json-schema` combined with `--tools`, and token login; OpenCode prompt on stdin (seen only in the binary) and `auth import`; all login and logout commands; MCP tools under Muse read-only; everything about agy; every CLI as `antline-agent` on the target server.
+**Unverified:** Codex success output (no recording: record after `codex login`); the effect of Codex `--disable` and `--ignore-user-config` on a model run; `--output-schema` with Codex; Claude write mode with `--allowedTools`, `--json-schema` combined with `--tools`, and token login; OpenCode prompt on stdin (seen only in the binary) and `auth import`; all logout commands, the key logins, and every OAuth login past the authorization step; MCP tools under Muse read-only; everything about agy; every CLI as `antline-agent` on the target server.
 
 ## 7. Orchestration contracts
 
@@ -250,7 +287,7 @@ Agent selection: enabled agents of the project with the role and a `ready` CLI, 
 - CSRF double-submit and CSP from the boilerplate stay.
 - Secrets use AES-256-GCM with `ANTLINE_MASTER_KEY`; they are never returned by the API.
 - Events and comments are redacted for known secret values and token patterns before storage.
-- CLI and model names from the client are checked against detected values; binary paths must be absolute. Extra CLI arguments are not configurable.
+- CLI names from the client are checked against a fixed list; a model name only against a pattern that cannot read as an option, so that unlisted models work. Binary paths must be absolute. Extra CLI arguments are not configurable.
 - Runner units set `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, `MemoryMax`, `CPUQuota`, `TasksMax`.
 - Runner socket and fresh job `HOME`: sections 1 and 3. Agent CLIs and toolchains are installed root-owned (`/usr/local` or `/opt/antline`); an activated runner drops `PATH` entries, and refuses manual CLI paths, that it could write. Both runner homes are root-owned except the credential and job directories.
 - Each job gets a child cgroup (`Delegate=yes`, so `ProtectControlGroups=no`) that is killed with it, which also ends processes that left the process group. A process that moves itself elsewhere in the service is killed the next time the runner is idle.
@@ -277,6 +314,8 @@ Under `/api/v1`, JSON, cookie auth. Existing auth routes are unchanged.
 | `GET /runs/{id}`, `GET /runs/{id}/events` | run detail and log (SSE) |
 | `GET /events` | board updates (SSE) |
 | `GET /clis`, `POST /clis/scan`, `POST /clis/{name}/{login,logout,test}` | CLI management |
+| `POST /clis/{name}/oauth`, `GET`/`DELETE /clis/{name}/oauth/{id}`, `POST .../input` | OAuth sign-in; same auth and CSRF rules |
+| `GET /clis/installs`, `POST /clis/{name}/install` | installer status with progress log (polled); start an install. The body must be empty (`{}`) |
 | `GET/PATCH /settings`, `POST /settings/pause` | global limits and pause |
 | `GET /activity` | audit and cost history |
 
@@ -296,11 +335,16 @@ Boilerplate variables stay, except `ADMIN_EMAILS`, which is removed.
 | `ANTLINE_DATA_DIR` | default `/var/lib/antline` |
 | `ANTLINE_RUN_DIR` | default `/run/antline` |
 
-Runners get their own environment files without database or key values.
+Runners and the installer get their own environment files without database or key values.
+
+| Variable (runners and installer) | Purpose |
+|---|---|
+| `ANTLINE_CLI_DIR` | default `/opt/antline/cli`; where the installer puts CLIs and the agent runner looks |
+| `ANTLINE_ALLOW_INSECURE_INSTALL` | `1` lets the installer run without isolation; development only |
 
 ## 12. Deployment
 
-`install.sh` creates the three users, directories, systemd service and socket units, and environment files. CLIs must be installed for `antline-agent`; the script checks and prints what is missing. Project toolchains (Go, Node, bun) must be installed for `antline-verify`. Postgres runs locally or in Docker.
+`install.sh` creates the four users, directories, systemd service and socket units, and environment files. CLIs are installed from the CLIs page, or root-owned for `antline-agent`; the script checks and prints what is missing. Project toolchains (Go, Node, bun) must be installed for `antline-verify`. Postgres runs locally or in Docker.
 
 For development, both runners may run as the current user. Isolation is then off: the API warns at startup for each runner socket whose directory is not root-owned, and each runner warns when it creates its own socket.
 

@@ -187,7 +187,8 @@ Each runner also has a `.socket` unit (`antline-runner-agent.socket`,
 `antline-runner-verify.socket`). systemd creates the socket in the root-owned
 `/run/antline/{agent,verify}/`, so a job can neither replace it nor connect to it.
 
-**CLIs and toolchains** must be installed root-owned, in `/usr/local` or in
+**CLIs** can be installed from the CLIs page (see Agent CLIs). CLIs installed by
+hand and **toolchains** must be root-owned, in `/usr/local` or in
 `/opt/antline/agent/bin` (agent CLIs) and `/opt/antline/verify/bin`
 (toolchains). The runners ignore `PATH` entries and CLI paths that jobs could
 write, so an install inside a service user's or your own home is not used.
@@ -197,9 +198,10 @@ write, so an install inside a service user's or your own home is not used.
 make build                    # needs bun and Go; produces bin/antline
 sudo deploy/install.sh        # installs the binary, users, directories, units, env files; starts nothing
 sudoedit /etc/antline/antline.env
-# install the agent CLIs and verify toolchains (see Agent CLIs)
+# install the verify toolchains; agent CLIs can be installed from the web later
 sudo systemctl start antline-runner-agent.socket antline-runner-verify.socket \
-  antline-runner-agent antline-runner-verify antline-worker antline-api
+  antline-installer.socket antline-runner-agent antline-runner-verify \
+  antline-installer antline-worker antline-api
 journalctl -u antline-api -f
 ```
 
@@ -230,6 +232,16 @@ install -d -m 0750 "$ANTLINE_RUN_DIR/agent" "$ANTLINE_RUN_DIR/verify" "$ANTLINE_
 ./bin/antline api
 ```
 
+**Install** on the CLIs page needs the installer too. Without isolation it
+refuses to start unless you opt in, because jobs then run as the user that owns
+the installed programs; the page shows a warning.
+
+```bash
+export ANTLINE_CLI_DIR="$HOME/.antline-dev/cli"   # for the installer and the agent runner
+install -d -m 0750 "$ANTLINE_RUN_DIR/install"
+ANTLINE_ALLOW_INSECURE_INSTALL=1 ./bin/antline runner --role=install
+```
+
 The agent runner uses your own `HOME` as the credential store: logging in or out
 on the CLIs page changes your own CLI logins.
 
@@ -250,14 +262,38 @@ A database created by an unreleased build of Antline has a required
 
 ## Agent CLIs
 
-`claude`, `codex`, `opencode`, `muse`, and `agy` (Antigravity). Install them as
-described under Deployment. Only `agy` lacks a read-only mode: it can only be a
+`claude`, `codex`, `opencode`, `muse`, and `agy` (Antigravity). Only `agy` lacks a read-only mode: it can only be a
 bug fixer or feature builder, never orchestrator or reviewer.
 
-Log in on the CLIs page with a token or API key. For Claude, run
-`claude setup-token` on your own machine and paste the token there; do not run
-`claude auth login` by hand on the server, the agent home is root-owned. `agy`
-takes a Gemini API key on the CLIs page.
+**Install.** For a CLI the server does not find, the CLIs page offers
+**Install**. The installer service downloads the pinned release from the vendor,
+verifies its size and checksum, and installs it in `/opt/antline/cli`, which
+only its own user can write. It runs no install script. Versions are fixed per
+Antline release (linux amd64 and arm64; sources in TECH_SPEC section 1); there
+is no upgrade or uninstall button. Downloads are 125 to 600 MB. A manual path
+set for a CLI takes precedence, so clear it first. Check each vendor's license
+and terms.
+
+Log in on the CLIs page. **Sign in** runs the CLI's own OAuth or subscription
+login on the server and shows you its link; an API key or token is the
+alternative. Nothing has to be typed on the server.
+
+| CLI | Sign in | You do | API key or token |
+|---|---|---|---|
+| claude | Claude subscription (`claude auth login`) | authorize, paste the code back | setup token or API key |
+| codex | ChatGPT (`codex login --device-auth`) | enter the shown code; device code login must be enabled in ChatGPT security settings or by the workspace admin | API key or access token |
+| muse | Meta account (`muse login`) | approve the shown code | API key |
+| opencode | ChatGPT, GitHub Copilot (github.com), xAI, or OpenCode Console | enter the shown code | `opencode auth export` output |
+| agy | not available: its sign-in is kept in a desktop keyring, which the runner does not have | | Gemini API key |
+
+Only flows that need no browser on the server are offered: none waits for a
+callback on `localhost`. One sign-in per CLI runs at a time; it ends after 15
+minutes, or after 5 minutes without the page open. The credential is stored only
+when it succeeds, and for Claude it replaces a stored token or API key.
+Sign-ins and agent jobs exclude each other: sign-in is refused while a job runs,
+and tasks wait while a sign-in is open. Check
+each vendor's terms before using a subscription for automation. The runner needs
+outbound HTTPS.
 
 **Caveats (not yet proven):**
 
@@ -265,8 +301,10 @@ takes a Gemini API key on the CLIs page.
 - **codex**: only the failure output has been captured. Success, tool, and
   file-change events are unverified until a logged-in run is recorded. Its
   read-only sandbox is also unverified against a model run.
-- **opencode**: the login cannot be imported without a terminal (unverified), and
-  its token rotation is a limitation (below).
+- **Sign in**: every flow above was run up to the authorization step; none has
+  been completed, so storing the result is tested with fake CLIs only.
+- **opencode**: import without a terminal is unverified, and its token rotation
+  is a limitation (below).
 - **claude**: read-only jobs do not use plan mode, because the spike showed plan
   mode is not a read-only guarantee. The adapter restricts MCP servers and
   settings instead, and not every case has been tested.
@@ -302,10 +340,15 @@ What has been verified and what has not:
   polling, and pushes are tested with fakes and local HTTP servers only.
 - **Not verified on a host**: `deploy/install.sh`, the systemd units, and the
   socket isolation have not been run on a real server.
-- **Not verified for agy**: never run.
+- **Installer**: all five recipes were downloaded, verified and unpacked on
+  amd64 into a temporary directory, without isolation, and each program answered
+  `--version`. The arm64 recipes and the installer under systemd have not been
+  run.
+- **Not verified for agy**: never run beyond `--version`.
 - **Not verified for codex**: success output and read-only behavior on a model run.
-- **Not verified for claude and opencode**: token-based setup from an environment
-  variable, and login without a terminal.
+- **Not verified for any CLI**: a completed sign-in, and using the stored OAuth
+  login in a job afterwards.
+- **Not verified for claude**: token-based setup from an environment variable.
 
 Given the residual risk above, v1 is only suitable for a single team that trusts
 every repository and user on the server.
