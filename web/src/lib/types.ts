@@ -142,6 +142,29 @@ export const cli = obj({
   isolated: bool,
   checked_at: nullable(str),
 });
+export const cliInstall = obj({
+  name: cliName,
+  version: str,
+  source: str,
+  download: str,
+  verification: str,
+  manual: str,
+  supported: bool,
+  installed: str,
+  state: oneOf("idle", "running", "done", "failed"),
+  log: arr(str),
+  error: str,
+});
+export const cliInstalls = obj({ available: bool, isolated: bool, clis: arr(cliInstall) });
+export const loginSession = obj({
+  id: str,
+  state: oneOf("starting", "waiting", "done", "failed", "canceled", "expired"),
+  url: str,
+  code: str,
+  needs_input: bool,
+  message: str,
+  expires_at: str,
+});
 export const cliTest = obj({ ok: bool, output: str, duration_ms: num });
 export const settings = obj({ paused: bool, daily_task_limit: num, daily_budget_usd: num });
 export const activityPage = obj({
@@ -183,6 +206,7 @@ export type ItemDetail = Infer<typeof itemDetail>;
 export type Task = Infer<typeof task>;
 export type Run = Infer<typeof run>;
 export type CLI = Infer<typeof cli>;
+export type CLIInstall = Infer<typeof cliInstall>;
 export type Settings = Infer<typeof settings>;
 export type Activity = Infer<typeof activityPage>["entries"][number];
 export type LogEvent = Infer<typeof logEvent>;

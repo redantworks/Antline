@@ -1,13 +1,11 @@
-import { useId } from "react";
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Choice } from "@/components/common";
+import { CUSTOM_CHOICE, DEFAULT_CHOICE, chosenModel, modelChoice } from "@/features/agents/model";
 import { supportsRoles } from "@/features/agents/team";
 import type { CLI, CLIName, Role } from "@/lib/types";
 
-// Radix has no empty item value; no model name contains a space.
-const DEFAULT_MODEL = "cli default";
-
-// Claude accepts any model name; other CLIs only detected ones, when known.
+/** A dropdown of the CLI's models, with a text input for any other name. */
 export function ModelField(props: {
   id: string;
   cli: CLIName;
@@ -15,36 +13,38 @@ export function ModelField(props: {
   value: string;
   onChange: (v: string) => void;
 }) {
-  const listId = useId();
+  // The CLI for which Custom was picked; switching CLI drops it.
+  const [customFor, setCustomFor] = useState<CLIName | null>(null);
   const models = props.clis.find((c) => c.name === props.cli)?.models ?? [];
-  if (models.length > 0 && props.cli !== "claude") {
-    return (
-      <Choice
-        id={props.id}
-        value={props.value || DEFAULT_MODEL}
-        onChange={(v) => props.onChange(v === DEFAULT_MODEL ? "" : v)}
-        options={[
-          { value: DEFAULT_MODEL, label: "CLI default" },
-          ...models.map((m) => ({ value: m, label: m })),
-        ]}
-      />
-    );
-  }
+  const choice = modelChoice(props.value, models, customFor === props.cli);
   return (
     <>
-      <Input
+      <Choice
         id={props.id}
-        list={listId}
-        placeholder="CLI default"
-        pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}"
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
+        value={choice}
+        onChange={(v) => {
+          setCustomFor(v === CUSTOM_CHOICE ? props.cli : null);
+          props.onChange(chosenModel(v, props.value));
+        }}
+        options={[
+          { value: DEFAULT_CHOICE, label: "CLI default" },
+          ...models.map((m) => ({ value: m, label: m })),
+          { value: CUSTOM_CHOICE, label: "Custom…" },
+        ]}
       />
-      <datalist id={listId}>
-        {models.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
+      {choice === CUSTOM_CHOICE && (
+        <Input
+          aria-label="Custom model name"
+          placeholder="Model name"
+          required
+          pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}"
+          value={props.value}
+          onChange={(e) => {
+            setCustomFor(props.cli);
+            props.onChange(e.target.value);
+          }}
+        />
+      )}
     </>
   );
 }

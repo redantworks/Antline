@@ -1,0 +1,91 @@
+import { useEffect, useRef } from "react";
+import { Download } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Confirm, ErrorAlert } from "@/components/common";
+import { installCli, scanClis } from "@/features/clis/api";
+import { canInstall, installSource } from "@/features/clis/install";
+import { useAction } from "@/lib/hooks";
+import type { CLI, CLIInstall } from "@/lib/types";
+
+const POLL_MS = 2000;
+
+/** The installer's part of one CLI card. */
+export function InstallPanel(props: {
+  cli: CLI;
+  install: CLIInstall | undefined;
+  reload: () => Promise<void>;
+  onDone: (c: CLI) => void;
+}) {
+  const { cli, install, reload, onDone } = props;
+  const start = useAction();
+  const scan = useAction();
+  const running = install?.state === "running";
+  const wasRunning = useRef(running);
+
+  // An interval, so that one failed reload does not end the polling.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void reload(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [running, reload]);
+
+  useEffect(() => {
+    const finished = wasRunning.current && install?.state === "done";
+    wasRunning.current = running;
+    if (!finished) return;
+    void scan.run(async () => {
+      const next = (await scanClis()).find((c) => c.name === cli.name);
+      if (next) onDone(next);
+    });
+  }, [install?.state]);
+
+  if (!install) return null;
+  const offered = canInstall(cli, install);
+  if (cli.status !== "not_installed" && !running) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ErrorAlert error={start.error ?? scan.error} />
+      {install.state === "failed" && (
+        <Alert variant="destructive">
+          <AlertTitle>Install failed</AlertTitle>
+          <AlertDescription className="break-all">{install.error}</AlertDescription>
+        </Alert>
+      )}
+      {install.log.length > 0 && (
+        <pre role="log" className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs">
+          {install.log.join("\n")}
+        </pre>
+      )}
+      {running ? (
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <Spinner /> Installing {install.version}…
+        </p>
+      ) : offered ? (
+        <Confirm
+          trigger={
+            <Button size="sm" className="self-start" disabled={start.busy}>
+              <Download aria-hidden />
+              Install
+            </Button>
+          }
+          title={`Install ${cli.name}?`}
+          description={installSource(install)}
+          action="Install"
+          onConfirm={() =>
+            void start.run(async () => {
+              await installCli(cli.name);
+              await reload();
+            })
+          }
+        />
+      ) : (
+        <p className="break-all text-muted-foreground">
+          {cli.manual_path ? "Clear the manual path to install from here." : `Install by hand: ${install.manual}`}
+        </p>
+      )}
+    </div>
+  );
+}

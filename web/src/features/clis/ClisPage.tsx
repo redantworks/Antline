@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Confirm, ErrorAlert, Field, Loading, PageHeader } from "@/components/common";
 import { LoginDialog, TestDialog } from "@/features/clis/dialogs";
-import { listClis, logoutCli, scanClis, setCliPath } from "@/features/clis/api";
+import { InstallPanel } from "@/features/clis/InstallPanel";
+import { listClis, listInstalls, logoutCli, scanClis, setCliPath } from "@/features/clis/api";
 import { loginMethods } from "@/features/clis/login";
 import { label, time } from "@/lib/format";
 import { useAction, useLoad } from "@/lib/hooks";
@@ -14,6 +16,7 @@ import type { CLI } from "@/lib/types";
 
 export function ClisPage() {
   const clis = useLoad("clis", listClis);
+  const installs = useLoad("cli-installs", listInstalls);
   const action = useAction();
   const [dialog, setDialog] = useState<{ kind: "login" | "test"; cli: CLI } | null>(null);
 
@@ -32,7 +35,21 @@ export function ClisPage() {
           {action.busy ? "Working…" : "Scan"}
         </Button>
       </PageHeader>
-      <ErrorAlert error={action.error} />
+      <ErrorAlert error={action.error ?? installs.error} />
+      {installs.data?.available && !installs.data.isolated && (
+        <Alert variant="destructive">
+          <AlertTitle>Installer isolation is off</AlertTitle>
+          <AlertDescription>
+            Agent jobs run as the user that owns the installed programs and can change them.
+            Use this in development only.
+          </AlertDescription>
+        </Alert>
+      )}
+      {installs.data && !installs.data.available && clis.data.some((c) => c.status === "not_installed") && (
+        <p className="text-sm text-muted-foreground">
+          Install from the web is off: the installer service is not running.
+        </p>
+      )}
       {clis.data.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing detected yet. Run a scan.</p>
       )}
@@ -62,6 +79,12 @@ export function ClisPage() {
                   Not isolated from repository config: it only works on items by collaborators.
                 </p>
               )}
+              <InstallPanel
+                cli={c}
+                install={installs.data?.clis.find((i) => i.name === c.name)}
+                reload={installs.reload}
+                onDone={replace}
+              />
               <ManualPath key={c.manual_path} cli={c} onSaved={replace} />
               <div className="flex flex-wrap gap-2">
                 {loginMethods(c.name).length > 0 && (
