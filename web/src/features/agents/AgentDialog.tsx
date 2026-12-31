@@ -78,7 +78,7 @@ export function AgentDialog(props: {
           <fieldset className="flex flex-col gap-2">
             <legend className="pb-2 text-sm font-medium">Roles</legend>
             {rolesFor(form.cli).map((r) => (
-              <Label key={r} className="flex items-center gap-2 font-normal">
+              <Label key={r} className="flex items-center gap-2 font-normal max-md:min-h-10">
                 <Checkbox
                   checked={form.roles.includes(r)}
                   onCheckedChange={(on) =>

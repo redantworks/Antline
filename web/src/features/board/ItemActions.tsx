@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Confirm, ErrorAlert, Field } from "@/components/common";
+import { CardLink } from "@/features/board/CardLink";
 import { itemAction } from "@/features/board/api";
 import { primaryAction } from "@/features/board/columns";
 import { useAction } from "@/lib/hooks";
@@ -59,9 +59,9 @@ export function CardActions(props: {
         <div className="ml-auto flex items-center gap-1">
           {primary === "approve" ? (
             <Button asChild size="sm">
-              <Link to={`/items/${item.id}`} aria-label="Review and approve">
+              <CardLink itemId={item.id} aria-label="Review and approve">
                 Review
-              </Link>
+              </CardLink>
             </Button>
           ) : (
             primary && (
@@ -81,7 +81,7 @@ export function CardActions(props: {
               <DropdownMenuContent align="end">
                 {rest.includes("approve") && (
                   <DropdownMenuItem asChild>
-                    <Link to={`/items/${item.id}`}>Review and approve</Link>
+                    <CardLink itemId={item.id}>Review and approve</CardLink>
                   </DropdownMenuItem>
                 )}
                 {rest.includes("send-back") && (
@@ -105,10 +105,10 @@ export function CardActions(props: {
   );
 }
 
-/** `headSha` is known on the card detail only: approval needs the reviewed commit. */
+/** The card detail's actions. Approval names the reviewed commit, `headSha`. */
 export function ItemActions(props: {
   item: Item;
-  headSha?: string;
+  headSha: string;
   onChange: (i: Item) => void;
 }) {
   const { item, headSha } = props;
@@ -132,24 +132,19 @@ export function ItemActions(props: {
             Retry
           </Button>
         )}
-        {can("approve") &&
-          (headSha === undefined ? (
-            <Button asChild size="sm">
-              <Link to={`/items/${item.id}`}>Review and approve</Link>
-            </Button>
-          ) : (
-            <Confirm
-              trigger={
-                <Button size="sm" disabled={action.busy}>
-                  Approve and merge
-                </Button>
-              }
-              title="Approve and merge?"
-              description={`Pull request #${item.pr_number || item.number} at commit ${headSha.slice(0, 7)}.`}
-              action="Approve and merge"
-              onConfirm={() => void act("approve", { head_sha: headSha })}
-            />
-          ))}
+        {can("approve") && (
+          <Confirm
+            trigger={
+              <Button size="sm" disabled={action.busy}>
+                Approve and merge
+              </Button>
+            }
+            title="Approve and merge?"
+            description={`Pull request #${item.pr_number || item.number} at commit ${headSha.slice(0, 7)}.`}
+            action="Approve and merge"
+            onConfirm={() => void act("approve", { head_sha: headSha })}
+          />
+        )}
         {can("send-back") && (
           <SendBack busy={action.busy} onSend={(note) => act("send-back", { note })} />
         )}

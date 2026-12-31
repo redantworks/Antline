@@ -77,7 +77,7 @@ export function ColumnsEditor({ project, projects }: { project: Project; project
         <div key={c.id ?? `new-${i}`} className="flex flex-wrap items-center gap-2">
           <Input
             aria-label={`Name of column ${i + 1}`}
-            className="min-w-40 max-w-56 flex-1"
+            className="min-w-40 max-w-56 flex-1 max-md:min-w-24"
             value={c.name}
             onChange={(e) =>
               setEdited(columns.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
@@ -126,7 +126,7 @@ export function ColumnsEditor({ project, projects }: { project: Project; project
         </Button>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-2">
         {STATUSES.map((s) => (
           <Field key={s} label={`${STATUS_NAMES[s]} cards show in`}>
             {(id) => (

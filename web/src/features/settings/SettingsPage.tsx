@@ -11,36 +11,40 @@ export function SettingsPage() {
   const action = useAction();
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Settings" description="GitHub connection and limits across projects." />
-      <Card>
-        <CardHeader>
-          <CardTitle>GitHub</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <GitHubPanel />
-        </CardContent>
-      </Card>
-      {!settings.data ? (
-        <Loading error={settings.error} />
-      ) : (
-        <>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Pause all</CardTitle>
+              <CardTitle>GitHub</CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <ErrorAlert error={action.error} />
-              <Toggle
-                label="Pause all projects"
-                hint="No new work is started and nothing is merged automatically."
-                checked={settings.data.paused}
-                disabled={action.busy}
-                onChange={(v) => void action.run(async () => settings.setData(await setPaused(v)))}
-              />
+            <CardContent>
+              <GitHubPanel />
             </CardContent>
           </Card>
-          <Card>
+          {settings.data && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Pause all</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <ErrorAlert error={action.error} />
+                <Toggle
+                  label="Pause all projects"
+                  hint="No new work is started and nothing is merged automatically."
+                  checked={settings.data.paused}
+                  disabled={action.busy}
+                  onChange={(v) => void action.run(async () => settings.setData(await setPaused(v)))}
+                />
+              </CardContent>
+            </Card>
+          )}
+        </div>
+        {!settings.data ? (
+          <Loading error={settings.error} />
+        ) : (
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Global limits</CardTitle>
             </CardHeader>
@@ -51,8 +55,8 @@ export function SettingsPage() {
               />
             </CardContent>
           </Card>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }

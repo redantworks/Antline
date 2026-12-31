@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorAlert, PageHeader } from "@/components/common";
 import { getActivity } from "@/features/activity/api";
 import { listAgents } from "@/features/agents/api";
+import { CardLink } from "@/features/board/CardLink";
 import { STATUS_NAMES, STATUS_TONE, TONE_CLASSES, statusBadge } from "@/features/board/columns";
 import { useItems } from "@/features/board/useItems";
 import { AddedChart, StatusChart } from "@/features/dashboard/Charts";
@@ -242,9 +243,9 @@ function NeedsYou({ items, names }: { items: Item[]; names: Map<number, string> 
               <Hand className="size-4" aria-hidden />
             </span>
             <div className="flex min-w-0 flex-col">
-              <Link to={`/items/${i.id}`} className="truncate text-sm font-medium hover:underline">
+              <CardLink itemId={i.id} className="truncate text-sm font-medium hover:underline">
                 {i.title || "(no title)"}
-              </Link>
+              </CardLink>
               <span className="truncate text-xs text-muted-foreground">
                 {names.get(i.project_id)} #{i.number}
               </span>
@@ -322,8 +323,13 @@ function RecentActivity({ projects }: { projects: Project[] }) {
 }
 
 function Preview({ items }: { items: Item[] }) {
+  // Phones get the counts and only the latest open cards.
+  const latest = items
+    .filter((i) => i.status !== "done")
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, PREVIEW);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
       {STATUSES.map((status) => {
         const tone = TONE_CLASSES[STATUS_TONE[status]];
         const cards = items.filter((i) => i.status === status);
@@ -331,36 +337,52 @@ function Preview({ items }: { items: Item[] }) {
           <section
             key={status}
             aria-label={STATUS_NAMES[status]}
-            className={cn("flex min-w-0 flex-col gap-2 rounded-xl p-3", tone.soft)}
+            className={cn(
+              "flex min-w-0 flex-col gap-2 rounded-xl p-3 max-sm:last:col-span-2",
+              tone.soft,
+            )}
           >
             <h3 className="flex items-center gap-2 px-1 text-sm font-semibold">
-              <span className={cn("size-2 rounded-full", tone.dot)} aria-hidden />
+              <span className={cn("size-2 shrink-0 rounded-full", tone.dot)} aria-hidden />
               {STATUS_NAMES[status]}
               <Badge variant="outline" className="bg-card">
                 {cards.length}
               </Badge>
             </h3>
-            {cards
-              .slice(-PREVIEW)
-              .reverse()
-              .map((i) => (
-                <Card key={i.id} className="rounded-lg">
-                  <CardContent className="flex flex-col items-start gap-2 p-3">
-                    <Link
-                      to={`/items/${i.id}`}
-                      className="line-clamp-2 break-words text-sm font-medium hover:underline"
-                    >
-                      {i.title || "(no title)"}
-                    </Link>
-                    <Badge variant="secondary">
-                      {i.kind === "pr" ? "PR" : "Issue"} #{i.number}
-                    </Badge>
-                  </CardContent>
-                </Card>
-              ))}
+            <div className="contents max-sm:hidden">
+              {cards
+                .slice(-PREVIEW)
+                .reverse()
+                .map((i) => (
+                  <PreviewCard key={i.id} item={i} />
+                ))}
+            </div>
           </section>
         );
       })}
+      <div className="col-span-2 flex flex-col gap-2 sm:hidden">
+        {latest.map((i) => (
+          <PreviewCard key={i.id} item={i} />
+        ))}
+      </div>
     </div>
+  );
+}
+
+function PreviewCard({ item }: { item: Item }) {
+  return (
+    <Card className="rounded-lg">
+      <CardContent className="flex flex-col items-start gap-2 p-3">
+        <CardLink
+          itemId={item.id}
+          className="line-clamp-2 break-words text-sm font-medium hover:underline"
+        >
+          {item.title || "(no title)"}
+        </CardLink>
+        <Badge variant="secondary">
+          {item.kind === "pr" ? "PR" : "Issue"} #{item.number}
+        </Badge>
+      </CardContent>
+    </Card>
   );
 }

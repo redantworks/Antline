@@ -107,9 +107,9 @@ export function TeamPanel(props: {
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">No agents yet.</p>
       ) : (
-        <div className="rounded-xl border bg-card p-2">
-        <Table>
-          <TableHeader>
+        <div className="rounded-xl border bg-card p-2 max-md:border-0 max-md:bg-transparent max-md:p-0">
+        <Table className="max-md:block">
+          <TableHeader className="max-md:hidden">
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>CLI and model</TableHead>
@@ -119,14 +119,14 @@ export function TeamPanel(props: {
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="max-md:flex max-md:flex-col max-md:gap-3 max-md:[&_tr:last-child]:border">
             {list.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell className="font-medium">{a.name}</TableCell>
-                <TableCell className="whitespace-nowrap">
+              <TableRow key={a.id} className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:rounded-xl max-md:border max-md:bg-card max-md:p-2">
+                <TableCell className="font-medium max-md:break-words">{a.name}</TableCell>
+                <TableCell className="whitespace-nowrap max-md:order-1 max-md:col-span-2 max-md:whitespace-normal max-md:break-all max-md:text-muted-foreground">
                   {cliModel(a.cli, a.model)}
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:order-1 max-md:col-span-2">
                   <div className="flex flex-wrap gap-1">
                     {a.roles.map((r) => (
                       <Badge key={r} variant="agent" className="whitespace-nowrap">
@@ -135,8 +135,14 @@ export function TeamPanel(props: {
                     ))}
                   </div>
                 </TableCell>
-                <TableCell>{a.concurrency}</TableCell>
-                <TableCell>
+                <TableCell className="max-md:order-1 max-md:col-span-2">
+                  <span className="text-muted-foreground md:hidden">Concurrency: </span>
+                  {a.concurrency}
+                </TableCell>
+                <TableCell className="max-md:flex max-md:items-center max-md:gap-2">
+                  <span className="text-xs text-muted-foreground md:hidden" aria-hidden>
+                    Enabled
+                  </span>
                   <Switch
                     aria-label={`Enable ${a.name}`}
                     checked={a.enabled}
@@ -144,8 +150,8 @@ export function TeamPanel(props: {
                     onCheckedChange={(enabled) => mutate(() => updateAgent(a.id, { enabled }))}
                   />
                 </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
+                <TableCell className="max-md:order-2 max-md:col-span-2">
+                  <div className="flex gap-1 max-md:justify-end">
                     <Button variant="ghost" size="icon" aria-label={`Edit ${a.name}`}
                       disabled={!clis.data}
                       onClick={() => setEditing({ id: a.id, input: toInput(a) })}>

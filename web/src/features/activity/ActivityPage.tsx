@@ -60,9 +60,9 @@ function ActivityList(props: { projectId: number | null; projects: Project[] }) 
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No activity yet.</p>
       ) : (
-        <div className="rounded-xl border bg-card p-2">
-        <Table>
-          <TableHeader>
+        <div className="rounded-xl border bg-card p-2 max-md:border-0 max-md:bg-transparent max-md:p-0">
+        <Table className="max-md:block">
+          <TableHeader className="max-md:hidden">
             <TableRow>
               <TableHead>Time</TableHead>
               <TableHead>Project</TableHead>
@@ -72,15 +72,15 @@ function ActivityList(props: { projectId: number | null; projects: Project[] }) 
               <TableHead>Cost</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="max-md:flex max-md:flex-col max-md:gap-3 max-md:[&_tr:last-child]:border">
             {entries.map((e) => (
-              <TableRow key={e.id}>
-                <TableCell className="whitespace-nowrap">{time(e.created_at)}</TableCell>
-                <TableCell>{names.get(e.project_id) ?? "—"}</TableCell>
-                <TableCell>{e.action}</TableCell>
-                <TableCell>{e.target}</TableCell>
-                <TableCell className="break-all">{e.detail}</TableCell>
-                <TableCell>{money(e.cost_usd)}</TableCell>
+              <TableRow key={e.id} className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:rounded-xl max-md:border max-md:bg-card max-md:p-2">
+                <TableCell className="whitespace-nowrap max-md:text-xs max-md:text-muted-foreground">{time(e.created_at)}</TableCell>
+                <TableCell className="max-md:order-1 max-md:col-span-2 max-md:py-0.5 max-md:break-words max-md:empty:hidden">{names.get(e.project_id) ?? "—"}</TableCell>
+                <TableCell className="max-md:order-1 max-md:col-span-2 max-md:py-0.5 max-md:break-words max-md:empty:hidden max-md:font-medium">{e.action}</TableCell>
+                <TableCell className="max-md:order-1 max-md:col-span-2 max-md:py-0.5 max-md:break-words max-md:empty:hidden">{e.target}</TableCell>
+                <TableCell className="break-all max-md:order-1 max-md:col-span-2 max-md:py-0.5 max-md:text-xs max-md:text-muted-foreground max-md:empty:hidden">{e.detail}</TableCell>
+                <TableCell className="max-md:font-semibold">{money(e.cost_usd)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

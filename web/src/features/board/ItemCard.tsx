@@ -1,12 +1,16 @@
-import { Link } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
 import { Avatar, AvatarFallback, initials } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardLink } from "@/features/board/CardLink";
 import { CardActions } from "@/features/board/ItemActions";
 import { STATUS_TONE, cardBadge, cardNote, statusBadge } from "@/features/board/columns";
+import { openState } from "@/features/board/modal";
+import { progressText } from "@/features/board/progress";
 import { label, money } from "@/lib/format";
 import type { Column, Item } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function ItemBadges({ item }: { item: Item }) {
   const status = statusBadge(item);
@@ -15,6 +19,7 @@ export function ItemBadges({ item }: { item: Item }) {
       <Badge variant={status.waiting ? "needs" : STATUS_TONE[item.status]}>{status.text}</Badge>
       <Badge variant="secondary">{item.kind === "pr" ? "PR" : "Issue"}</Badge>
       {item.type && <Badge variant="outline">{label(item.type)}</Badge>}
+      {item.progress && <Badge variant="secondary">{progressText(item.progress)}</Badge>}
     </div>
   );
 }
@@ -53,6 +58,8 @@ export function ItemCard(props: {
   const status = cardBadge(item, props.column);
   const failure = item.status === "needs_human" ? item.reason : "";
   const note = cardNote(item);
+  const navigate = useNavigate();
+  const location = useLocation();
   return (
     <Card
       draggable={props.draggable}
@@ -60,13 +67,20 @@ export function ItemCard(props: {
         e.dataTransfer.setData("text/plain", String(item.id));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={props.draggable ? "cursor-grab" : undefined}
+      onClick={(e) => {
+        const target = e.target as Element;
+        // Menus and dialogs are portals: their clicks bubble here through React only.
+        if (!e.currentTarget.contains(target) || target.closest("a, button")) return;
+        if (window.getSelection()?.toString()) return;
+        navigate(`/items/${item.id}`, { state: openState(location) });
+      }}
+      className={cn("cursor-pointer", props.draggable && "cursor-grab")}
     >
       <CardHeader className="gap-1 p-3 pb-2">
         <CardTitle className="text-sm font-semibold leading-snug">
-          <Link to={`/items/${item.id}`} title={item.title} className="line-clamp-2 break-words hover:underline">
+          <CardLink itemId={item.id} title={item.title} className="line-clamp-2 break-words hover:underline">
             {item.title || "(no title)"}
-          </Link>
+          </CardLink>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 p-3 pt-0 text-xs">
@@ -97,6 +111,7 @@ export function ItemCard(props: {
         {note && <p className="line-clamp-2 break-words text-muted-foreground" title={note}>{note}</p>}
         <CardActions item={item} onChange={props.onChange}>
           {item.type && <Badge variant="outline">{label(item.type)}</Badge>}
+          {item.progress && <Badge variant="secondary">{progressText(item.progress)}</Badge>}
           {status && (
             <Badge variant={status.waiting ? "needs" : STATUS_TONE[item.status]}>{status.text}</Badge>
           )}

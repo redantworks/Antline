@@ -55,7 +55,7 @@ export function OnboardingPage() {
   const connected = connection.data.connected && !connection.data.revoked;
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Get started with Antline" description="Five steps to your first automated card." />
       {params.get("install") === "requested" && (
         <Alert>

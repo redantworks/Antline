@@ -76,6 +76,7 @@ const itemShape = {
   reason: str,
   blocked: str,
   actions: arr(oneOf("process", "retry", "cancel", "approve", "send-back")),
+  progress: nullable(obj({ done: num, total: num })),
   created_at: str,
   updated_at: str,
 };

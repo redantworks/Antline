@@ -28,6 +28,13 @@ type AgentRef struct {
 	Name string `json:"name"`
 }
 
+// Progress counts a card's implement tasks. Only Total includes the ones that
+// are not queued yet.
+type Progress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
 type Item struct {
 	ID             uint            `json:"id"`
 	ProjectID      uint            `json:"project_id"`
@@ -46,6 +53,7 @@ type Item struct {
 	Reason         string          `json:"reason"`
 	Blocked        string          `json:"blocked"` // why queued work does not start
 	Actions        []string        `json:"actions"`
+	Progress       *Progress       `json:"progress"`   // null without planned tasks
 	CreatedAt      time.Time       `json:"created_at"` // when the card was added
 	UpdatedAt      time.Time       `json:"updated_at"`
 }
@@ -243,7 +251,37 @@ func (a *App) card(ctx context.Context, p projectData, i domain.Item) (Item, []T
 	if reported {
 		v.CostUSD = &cost
 	}
+	v.Progress = progress(tasks)
 	return v, tasks, nil
+}
+
+// progress reads the latest plan. Its step i is the implement task i+1 places
+// after the plan task; review fixes and feedback come later and do not count.
+func progress(tasks []Task) *Progress {
+	var plan *domain.Plan
+	var planID uint
+	var planSeq int
+	for _, t := range tasks {
+		if t.Kind != domain.TaskKindPlan || t.ID < planID {
+			continue
+		}
+		for _, r := range t.Runs {
+			if r.Plan != nil {
+				plan, planID, planSeq = r.Plan, t.ID, t.Seq
+			}
+		}
+	}
+	if plan == nil || len(plan.Tasks) == 0 {
+		return nil
+	}
+	p := &Progress{Total: len(plan.Tasks)}
+	for _, t := range tasks {
+		if step := t.Seq - planSeq; t.Kind == domain.TaskKindImplement && t.State == domain.TaskStateSucceeded &&
+			step >= 1 && step <= p.Total {
+			p.Done++
+		}
+	}
+	return p
 }
 
 // blocked explains a card whose next task is queued and cannot start.
