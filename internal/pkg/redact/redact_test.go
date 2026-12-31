@@ -74,6 +74,10 @@ func TestPlainTextUntouched(t *testing.T) {
 }
 
 func TestIntroduces(t *testing.T) {
+	encrypted := func(body string) string {
+		return "-----BEGIN RSA " + "PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n" + body +
+			"\n-----END RSA " + "PRIVATE KEY-----\n"
+	}
 	known, tok := "plain-known-value", fake("ghp_")
 	r := New(known)
 	for _, tt := range []struct {
@@ -87,6 +91,9 @@ func TestIntroduces(t *testing.T) {
 		{tok, "kept " + tok, false},
 		{tok, fake("gho_"), true},
 		{"", "https://u:" + "pw" + "@host", true},
+		// The start of an encrypted key is the same for every key.
+		{encrypted("b2xk"), encrypted("bmV3"), true},
+		{encrypted("b2xk"), "moved\n" + encrypted("b2xk"), false},
 	} {
 		if got := r.Introduces([]byte(tt.before), []byte(tt.after)); got != tt.want {
 			t.Errorf("%q -> %q: %v", tt.before, tt.after, got)

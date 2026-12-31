@@ -155,13 +155,12 @@ func failures(checks []domain.CheckResult) string {
 // checkPatch vets what the agent changed on base and records it on the run.
 // conflicted lists the files of a merge that must be free of markers again.
 func (s *service) checkPatch(ctx context.Context, j *job, base string, patch []byte, conflicted []string) error {
-	if added := addedText(patch); !bytes.Equal(s.Redact.Bytes(added), added) {
-		return errSecret
-	}
 	if err := s.validatePatch(patch, domain.MaxPatchBytes); err != nil {
 		return err
 	}
-	// The patch text hides what a binary file holds.
+	// Secrets are judged on the resulting files and names, against what the
+	// changed files held: the patch text hides what a binary file holds, and
+	// shows an edited line with a sample credential as new.
 	bundle, err := s.bundle(ctx, j, base)
 	if err != nil {
 		return err
@@ -205,21 +204,6 @@ func (s *service) verifyAndPush(ctx context.Context, j *job, base string, retry 
 		}
 	}
 	return s.push(ctx, j, base)
-}
-
-// addedText is what a patch introduces: added lines and new paths. A secret that
-// only shows in context or removed lines was already in the repository.
-func addedText(patch []byte) []byte {
-	var out []byte
-	for line := range bytes.Lines(patch) {
-		switch {
-		case bytes.HasPrefix(line, []byte("+")):
-			out = append(out, line[1:]...)
-		case bytes.HasPrefix(line, []byte("rename to ")), bytes.HasPrefix(line, []byte("copy to ")):
-			out = append(out, line...)
-		}
-	}
-	return out
 }
 
 // verify runs the project's commands on the patch in the verify runner.

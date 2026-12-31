@@ -11,6 +11,7 @@ import (
 
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
+	"github.com/redantworks/antline/internal/pkg/redact"
 	"github.com/redantworks/antline/internal/runner"
 	"github.com/redantworks/antline/internal/workspace"
 )
@@ -147,8 +148,8 @@ func TestResolutionStops(t *testing.T) {
 			w.mirrors.conflicted, w.checksExit = nil, 1
 		}},
 		{"secret", "secret", func(w *world) {
-			w.agents.run = func(runner.JobRequest) (runner.JobResult, error) {
-				return runner.JobResult{Patch: []byte("+" + secret + "\n")}, nil
+			w.svc.patchLeaks = func(context.Context, io.Reader, string, []byte, *redact.Redactor) (bool, error) {
+				return true, nil
 			}
 		}},
 	}

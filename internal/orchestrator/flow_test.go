@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
+	"github.com/redantworks/antline/internal/pkg/redact"
 	"github.com/redantworks/antline/internal/runner"
 	"github.com/redantworks/antline/internal/workspace"
 )
@@ -428,7 +430,11 @@ func TestImplementFailures(t *testing.T) {
 		{"exit code", result(runner.JobResult{ExitCode: 2}, nil), "code 2"},
 		{"canceled by shutdown", result(runner.JobResult{Canceled: true}, nil), reasonCanceled},
 		{"empty patch", result(runner.JobResult{}, nil), "empty"},
-		{"secret in patch", result(runner.JobResult{Patch: []byte("+" + secret)}, nil), "secret"},
+		{"secret in patch", func(w *world) {
+			w.svc.patchLeaks = func(context.Context, io.Reader, string, []byte, *redact.Redactor) (bool, error) {
+				return true, nil
+			}
+		}, "secret"},
 		{"workflow change", func(w *world) {
 			w.svc.validatePatch = func([]byte, int) error { return workspace.ErrWorkflowChange }
 		}, "workflows"},

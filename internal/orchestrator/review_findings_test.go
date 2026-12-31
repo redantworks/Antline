@@ -229,17 +229,6 @@ func TestAuthorNeverReviewsAfterReassignment(t *testing.T) {
 	}
 }
 
-func TestSecretInContextLinesIsNotAnAddition(t *testing.T) {
-	w := newWorld(t)
-	w.ok(w.svc.IssueSeen(ctx, 1, issue(1, true)))
-	w.steps("plan")
-	w.agents.run = func(runner.JobRequest) (runner.JobResult, error) {
-		return runner.JobResult{Patch: []byte("@@ -1 +1 @@\n " + secret + "\n-" + secret + "\n+ok\n")}, nil
-	}
-	w.steps("implement")
-	w.want("issue", "review", "")
-}
-
 func TestCancelDuringPullOpenKeepsThePull(t *testing.T) {
 	w := newWorld(t)
 	w.ok(w.svc.IssueSeen(ctx, 1, issue(1, true)))

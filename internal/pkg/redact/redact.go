@@ -25,6 +25,11 @@ var patterns = []*regexp.Regexp{
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]|\\[rn])*(?:-----END [A-Z ]*PRIVATE KEY-----)?`),
 }
 
+// keyBlock is a whole private key, whatever lies between its markers: the
+// pattern above stops at the first unexpected character, such as the headers of
+// an encrypted key, and that start may be in the old contents already.
+var keyBlock = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)
+
 var urlCredentials = regexp.MustCompile(`://[^/\s"'@:]+:[^/\s"'@]+@`)
 
 // Redactor is safe for concurrent use.
@@ -68,7 +73,7 @@ func (r *Redactor) Introduces(before, after []byte) bool {
 			return true
 		}
 	}
-	for _, p := range append(slices.Clip(patterns), urlCredentials) {
+	for _, p := range append(slices.Clip(patterns), keyBlock, urlCredentials) {
 		for _, m := range p.FindAll(after, -1) {
 			if !bytes.Contains(before, m) {
 				return true
