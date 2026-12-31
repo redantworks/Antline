@@ -1,0 +1,15 @@
+[Unit]
+Description=Antline agent runner socket
+
+[Socket]
+ListenStream=/run/antline/agent/runner.sock
+# systemd (root) owns the socket and its directory: jobs, which run as the
+# runner's user, can neither replace the socket nor connect to it.
+SocketUser=root
+SocketGroup=antline
+SocketMode=0660
+DirectoryMode=0750
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

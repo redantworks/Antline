@@ -1,0 +1,59 @@
+[Unit]
+Description=Antline agent runner (runs CLI agents, holds CLI credentials)
+After=network-online.target antline-runner-agent.socket
+Requires=antline-runner-agent.socket
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=antline-agent
+Group=antline-agent
+UMask=0007
+WorkingDirectory=/var/lib/antline-agent
+EnvironmentFile=/etc/antline/runner-agent.env
+ExecStart=/usr/local/bin/antline runner --role=agent
+Restart=on-failure
+RestartSec=5
+# Stopping the unit kills every process in the cgroup, including jobs that
+# left their process group.
+KillMode=control-group
+# The runner gives each job a child cgroup, and kills whatever is left in the
+# service when idle. That needs a delegated, writable cgroup subtree.
+Delegate=yes
+TimeoutStopSec=30
+
+# Resource limits per runner (adjust with a drop-in).
+MemoryMax=4G
+CPUQuota=200%
+TasksMax=512
+
+# Hardening (TECH_SPEC section 9). The CLIs need HOME, network and their own
+# sandboxes (for example Codex uses user namespaces), so RestrictNamespaces and
+# PrivateDevices are left off. MemoryDenyWriteExecute is off because Node and
+# Bun JIT compilers need writable executable memory. Check in the M1 spike.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# CLI binaries live in root-owned directories. The home holds only the
+# credential files and job directories (tmpfiles.d sets ownership).
+ReadWritePaths=/var/lib/antline-agent
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=no
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

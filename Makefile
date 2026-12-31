@@ -1,21 +1,22 @@
 .PHONY: run tidy test web-build build docker-up
 
 run:
-	go run ./cmd/api
+	go run ./cmd/antline api
 
 tidy:
 	go mod tidy
 
 test:
+	@test -n "$$TEST_DATABASE_URL" || echo "WARNING: TEST_DATABASE_URL is not set, database tests are SKIPPED (docker compose up db)"
 	go test ./...
 
-# Build frontend ke web/dist (wajib sebelum go build agar ter-embed).
+# Build the frontend into web/dist (required before go build so it gets embedded).
 web-build:
 	cd web && bun install && bun run build
 
-# Satu binary berisi API + frontend.
+# One binary holding the API and the frontend.
 build: web-build
-	CGO_ENABLED=0 go build -o bin/api ./cmd/api
+	CGO_ENABLED=0 go build -o bin/antline ./cmd/antline
 
 docker-up:
 	docker compose up --build

@@ -1,0 +1,59 @@
+[Unit]
+Description=Antline verify runner (runs repository verification commands)
+After=network-online.target antline-runner-verify.socket
+Requires=antline-runner-verify.socket
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=antline-verify
+Group=antline-verify
+UMask=0007
+WorkingDirectory=/var/lib/antline-verify
+EnvironmentFile=/etc/antline/runner-verify.env
+ExecStart=/usr/local/bin/antline runner --role=verify
+Restart=on-failure
+RestartSec=5
+# Stopping the unit kills every process in the cgroup, including jobs that
+# left their process group.
+KillMode=control-group
+# The runner gives each job a child cgroup, and kills whatever is left in the
+# service when idle. That needs a delegated, writable cgroup subtree.
+Delegate=yes
+TimeoutStopSec=30
+
+# Resource limits per runner (adjust with a drop-in). Builds and test suites
+# need more than the agent runner.
+MemoryMax=6G
+CPUQuota=400%
+TasksMax=1024
+
+# Hardening (TECH_SPEC section 9). This user runs repository code, so it must
+# not reach the agent home, the data directory, or /etc/antline (the env files
+# are root-only and this runner gets no secrets from them).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/antline-verify
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=no
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
