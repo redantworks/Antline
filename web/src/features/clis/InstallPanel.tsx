@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Confirm, ErrorAlert } from "@/components/common";
 import { installCli, scanClis } from "@/features/clis/api";
-import { canInstall, installSource } from "@/features/clis/install";
+import { canInstall, installNotice, installSource, type InstallReport } from "@/features/clis/install";
 import { useAction } from "@/lib/hooks";
 import type { CLI, CLIInstall } from "@/lib/types";
 
@@ -14,11 +14,13 @@ const POLL_MS = 2000;
 /** The installer's part of one CLI card. */
 export function InstallPanel(props: {
   cli: CLI;
-  install: CLIInstall | undefined;
+  report: InstallReport | null;
+  loadError: string | null;
   reload: () => Promise<void>;
   onDone: (c: CLI) => void;
 }) {
-  const { cli, install, reload, onDone } = props;
+  const { cli, report, loadError, reload, onDone } = props;
+  const install: CLIInstall | undefined = report?.clis.find((i) => i.name === cli.name);
   const start = useAction();
   const scan = useAction();
   const running = install?.state === "running";
@@ -41,13 +43,21 @@ export function InstallPanel(props: {
     });
   }, [install?.state]);
 
-  if (!install) return null;
+  const notice = scan.busy ? null : installNotice(cli, report, loadError);
+  const alert = notice && (
+    <Alert>
+      <AlertTitle>{notice.title}</AlertTitle>
+      <AlertDescription className="break-words">{notice.text}</AlertDescription>
+    </Alert>
+  );
+  if (!install) return alert;
   const offered = canInstall(cli, install);
   if (cli.status !== "not_installed" && !running) return null;
 
   return (
     <div className="flex flex-col gap-2">
       <ErrorAlert error={start.error ?? scan.error} />
+      {alert}
       {install.state === "failed" && (
         <Alert variant="destructive">
           <AlertTitle>Install failed</AlertTitle>

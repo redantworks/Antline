@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/table";
 import { Choice, Confirm, ErrorAlert, Loading } from "@/components/common";
 import { AgentDialog } from "@/features/agents/AgentDialog";
-import { defaultCli } from "@/features/agents/ModelField";
+import { NoReadyCli } from "@/features/agents/ModelField";
+import { defaultCli } from "@/features/agents/model";
 import { PresetDialog } from "@/features/agents/PresetDialog";
 import { createAgent, deleteAgent, listAgents, updateAgent } from "@/features/agents/api";
 import { PRESETS, teamWarnings } from "@/features/agents/team";
@@ -102,11 +103,7 @@ export function TeamPanel(props: {
           <AlertDescription>{w}</AlertDescription>
         </Alert>
       ))}
-      {clis.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No CLI detected yet. Run a scan on the CLIs page before adding agents.
-        </p>
-      )}
+      {clis.data && !defaultCli(clis.data) && <NoReadyCli />}
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">No agents yet.</p>
       ) : (
@@ -150,10 +147,12 @@ export function TeamPanel(props: {
                 <TableCell>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" aria-label={`Edit ${a.name}`}
+                      disabled={!clis.data}
                       onClick={() => setEditing({ id: a.id, input: toInput(a) })}>
                       <Pencil aria-hidden />
                     </Button>
                     <Button variant="ghost" size="icon" aria-label={`Duplicate ${a.name}`}
+                      disabled={!clis.data}
                       onClick={() =>
                         setEditing({ id: null, input: { ...toInput(a), name: `${a.name} copy` } })
                       }>

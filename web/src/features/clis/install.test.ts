@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canInstall, installSource } from "./install";
+import { canInstall, installNotice, installSource } from "./install";
 import type { CLI, CLIInstall } from "@/lib/types";
 
 const cli = { name: "codex", status: "not_installed", manual_path: "" } as CLI;
@@ -26,4 +26,30 @@ test("Given it is installed, has a manual path, or has no recipe, then it is not
 test("Given the confirmation, then it names the download and the check", () => {
   expect(installSource(recipe)).toContain("https://vendor.example/codex.tgz");
   expect(installSource(recipe)).toContain("SHA-256");
+});
+
+const report = { available: true, clis: [recipe] };
+
+test("Given the installer is unreachable, then it says how to start it", () => {
+  const notice = installNotice(cli, { available: false, clis: [] }, null);
+  expect(notice?.text).toContain("systemctl enable --now antline-installer.socket antline-installer.service");
+});
+
+test("Given the request failed, then the error is shown, and nothing while loading", () => {
+  expect(installNotice(cli, null, "boom")?.text).toBe("boom");
+  expect(installNotice(cli, null, null)).toBeNull();
+});
+
+test("Given the CLI is missing from the report, then it is not silent", () => {
+  expect(installNotice(cli, { available: true, clis: [] }, null)?.title).toBe("No install recipe");
+});
+
+test("Given it was installed but is not detected, then it says so", () => {
+  const done = { available: true, clis: [{ ...recipe, installed: "1.0", state: "done" as const }] };
+  expect(installNotice(cli, done, null)?.title).toBe("Installed but not detected");
+});
+
+test("Given a detected CLI or an offered install, then there is no notice", () => {
+  expect(installNotice({ ...cli, status: "ready" }, { available: false, clis: [] }, null)).toBeNull();
+  expect(installNotice(cli, report, null)).toBeNull();
 });

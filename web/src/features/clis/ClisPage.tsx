@@ -45,11 +45,6 @@ export function ClisPage() {
           </AlertDescription>
         </Alert>
       )}
-      {installs.data && !installs.data.available && clis.data.some((c) => c.status === "not_installed") && (
-        <p className="text-sm text-muted-foreground">
-          Install from the web is off: the installer service is not running.
-        </p>
-      )}
       {clis.data.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing detected yet. Run a scan.</p>
       )}
@@ -74,6 +69,16 @@ export function ClisPage() {
                 <dd>{time(c.checked_at)}</dd>
               </dl>
               {c.detail && <p className="text-muted-foreground">{c.detail}</p>}
+              {c.name === "opencode" && c.status !== "not_installed" && (
+                <p className="text-muted-foreground">
+                  Free models receive your repository code, and some (including Big Pickle, the
+                  default without a login) may use it for training.{" "}
+                  <a className="underline" href="https://opencode.ai/docs/zen/" target="_blank"
+                    rel="noreferrer">
+                    OpenCode privacy notes
+                  </a>
+                </p>
+              )}
               {!c.isolated && c.status !== "not_installed" && (
                 <p className="text-muted-foreground">
                   Not isolated from repository config: it only works on items by collaborators.
@@ -81,7 +86,8 @@ export function ClisPage() {
               )}
               <InstallPanel
                 cli={c}
-                install={installs.data?.clis.find((i) => i.name === c.name)}
+                report={installs.data}
+                loadError={installs.error}
                 reload={installs.reload}
                 onDone={replace}
               />

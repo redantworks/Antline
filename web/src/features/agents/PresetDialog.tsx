@@ -10,7 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Choice, ErrorAlert, Field } from "@/components/common";
 import { createAgent } from "@/features/agents/api";
-import { ModelField, cliOptions, defaultCli } from "@/features/agents/ModelField";
+import { ModelField, NoReadyCli } from "@/features/agents/ModelField";
+import { cliOptions, defaultCli } from "@/features/agents/model";
 import { PRESETS } from "@/features/agents/team";
 import { label } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -27,6 +28,7 @@ export function PresetDialog(props: {
     PRESETS[props.preset].map((m) => ({ ...m, cli: defaultCli(props.clis, m.roles), model: "" })),
   );
   const action = useAction();
+  const missingCli = members.some((m) => !m.cli);
   const set = (index: number, patch: { cli?: CLIName; model?: string }) =>
     setMembers((all) => all.map((m, i) => (i === index ? { ...m, ...patch } : m)));
 
@@ -61,6 +63,7 @@ export function PresetDialog(props: {
           }}
         >
           <ErrorAlert error={action.error} />
+          {missingCli && <NoReadyCli />}
           {members.map((m, i) => (
             <div key={m.name} className="flex flex-col gap-2">
               <p className="text-sm font-medium">{m.name}</p>
@@ -82,7 +85,7 @@ export function PresetDialog(props: {
             </div>
           ))}
           <DialogFooter>
-            <Button type="submit" disabled={action.busy || members.some((m) => !m.cli)}>
+            <Button type="submit" disabled={action.busy || missingCli}>
               Create agents
             </Button>
           </DialogFooter>

@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Choice, ErrorAlert, Field } from "@/components/common";
-import { ModelField, cliOptions } from "@/features/agents/ModelField";
+import { ModelField, NoReadyCli } from "@/features/agents/ModelField";
+import { cliOptions, defaultCli } from "@/features/agents/model";
 import { rolesFor } from "@/features/agents/team";
 import { label } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -28,6 +29,7 @@ export function AgentDialog(props: {
 }) {
   const [form, setForm] = useState(props.initial);
   const action = useAction();
+  const noneReady = !defaultCli(props.clis);
   const set = (patch: Partial<AgentInput>) => setForm((f) => ({ ...f, ...patch }));
 
   return (
@@ -54,6 +56,7 @@ export function AgentDialog(props: {
                 onChange={(e) => set({ name: e.target.value })} />
             )}
           </Field>
+          {noneReady && <NoReadyCli />}
           <Field label="CLI">
             {(id) => (
               <Choice
@@ -101,7 +104,7 @@ export function AgentDialog(props: {
             )}
           </Field>
           <DialogFooter>
-            <Button type="submit" disabled={action.busy || !form.cli || form.roles.length === 0}>
+            <Button type="submit" disabled={action.busy || noneReady || !form.cli || form.roles.length === 0}>
               Save agent
             </Button>
           </DialogFooter>

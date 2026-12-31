@@ -1,9 +1,16 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Choice } from "@/components/common";
-import { CUSTOM_CHOICE, DEFAULT_CHOICE, chosenModel, modelChoice } from "@/features/agents/model";
-import { supportsRoles } from "@/features/agents/team";
-import type { CLI, CLIName, Role } from "@/lib/types";
+import {
+  CUSTOM_CHOICE,
+  DEFAULT_CHOICE,
+  chosenModel,
+  modelChoice,
+  usesContributorMode,
+} from "@/features/agents/model";
+import type { CLI, CLIName } from "@/lib/types";
 
 /** A dropdown of the CLI's models, with a text input for any other name. */
 export function ModelField(props: {
@@ -45,17 +52,29 @@ export function ModelField(props: {
           }}
         />
       )}
+      {usesContributorMode(props.cli, props.value) && (
+        <Alert variant="destructive">
+          <AlertTitle>Contributor mode</AlertTitle>
+          <AlertDescription>
+            Meta may use prompts and code for training. Turning it off later may not withdraw what
+            was already sent.
+          </AlertDescription>
+        </Alert>
+      )}
     </>
   );
 }
 
-/** The CLIs the server reports, plus the current one so it never shows blank. */
-export function cliOptions(clis: CLI[], current: CLIName, roles: Role[] = []) {
-  const names = new Set([...clis.map((c) => c.name), current]);
-  return [...names].filter((n) => n && supportsRoles(n, roles)).map((n) => ({ value: n, label: n }));
-}
-
-export function defaultCli(clis: CLI[], roles: Role[] = []): CLIName {
-  const usable = clis.filter((c) => supportsRoles(c.name, roles));
-  return (usable.find((c) => c.status === "ready") ?? usable[0])?.name ?? "";
+export function NoReadyCli() {
+  return (
+    <Alert>
+      <AlertDescription>
+        No CLI is ready for this. Sign in to one on the{" "}
+        <Link to="/clis" className="font-medium underline underline-offset-4">
+          CLIs page
+        </Link>
+        .
+      </AlertDescription>
+    </Alert>
+  );
 }
