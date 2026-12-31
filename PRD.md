@@ -66,7 +66,7 @@ Success measures (first 4 weeks):
 
 **Login.** On the CLIs page, **Sign in** drives the CLI's own OAuth or subscription login from the browser of a user whose server has none: the page shows the CLI's link and device code, or takes the code the browser shows back to the CLI. API key or token stays as the alternative. A CLI without a headless flow (agy) offers only the key, and the page says why. Flows that wait for a `localhost` callback are not offered.
 
-**Detection.** The runner detects each binary (in `PATH`, `~/.local/bin`, `~/.opencode/bin`, or a manual path), its version, login status, and model list: on startup, every 5 minutes, and through a **Rescan** button. Status: `ready`, `not_logged_in`, `error`, `not_installed`. Only `ready` CLIs can be used.
+**Detection.** The runner detects each binary (in `PATH`, `~/.local/bin`, `~/.opencode/bin`, or a manual path), its version, login status, and model list: on startup, every 5 minutes, and through a **Rescan** button. Status: `ready`, `not_logged_in`, `error`, `not_installed`. Only `ready` CLIs can be used. OpenCode needs no login for its free models, so once installed it is `ready`; signing in is optional.
 
 **Install.** A CLI that is not detected can be installed with **Install** on the CLIs page, after a confirmation that names the source. A separate installer service, running as its own unprivileged user that alone owns `/opt/antline/cli`, downloads one pinned official release per CLI, checks its size and checksum, and switches to it only if everything succeeds. It runs no script and no downloaded program, and takes only a CLI name. Agent and verification jobs cannot write what it installs. There is no version choice and no upgrade or uninstall from the web.
 

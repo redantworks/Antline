@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/redantworks/antline/internal/domain"
@@ -29,12 +30,66 @@ func (o *openCode) environ(extra ...string) []string {
 	return o.env(append([]string{"OPENCODE_DISABLE_PROJECT_CONFIG=1"}, extra...)...)
 }
 
+type openCodeConnection struct {
+	Type   string          `json:"type"`
+	ID     string          `json:"id"`
+	Status json.RawMessage `json:"status"`
+}
+
 type openCodeIntegration struct {
-	ID          string `json:"id"`
-	Connections []struct {
-		Type string `json:"type"`
-		ID   string `json:"id"`
-	} `json:"connections"`
+	ID          string               `json:"id"`
+	Connections []openCodeConnection `json:"connections"`
+}
+
+func (c openCodeConnection) expired() bool {
+	var s struct {
+		Status string `json:"status"`
+	}
+	// Only the shape seen from 2.5.1 means expired; any other counts as usable.
+	return json.Unmarshal(c.Status, &s) == nil && s.Status == "needs_auth"
+}
+
+// openCodeLogins summarizes the stored logins. allExpired: there are logins and
+// none works. blocked: free models fail too, because the login they would use
+// (OpenCode Console) or every login has expired.
+func openCodeLogins(list []openCodeIntegration) (connected, allExpired, blocked bool) {
+	usable := false
+	for _, i := range list {
+		expired := 0
+		for _, c := range i.Connections {
+			connected = true
+			if c.expired() {
+				expired++
+			} else {
+				usable = true
+			}
+		}
+		if i.ID == "opencode" && expired > 0 && expired == len(i.Connections) {
+			blocked = true
+		}
+	}
+	allExpired = connected && !usable
+	return connected, allExpired, blocked || allExpired
+}
+
+// noLogin points OpenCode at an empty data directory, so that it ignores the
+// stored logins without changing them. Free models need none.
+func (o *openCode) noLogin() string {
+	return "XDG_DATA_HOME=" + filepath.Join(o.home, ".antline", "no-login")
+}
+
+// stored reports whether there is anything that could hold a login.
+func (o *openCode) stored() (bool, error) {
+	for _, rel := range CredentialFiles(domain.CLIOpenCode) {
+		_, err := os.Stat(filepath.Join(o.home, rel))
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return false, fmt.Errorf("stored login: %w", err)
+		}
+	}
+	return false, nil
 }
 
 // integrations uses --standalone so that no background server, possibly started
@@ -51,23 +106,48 @@ func (o *openCode) integrations(ctx context.Context, bin string) ([]openCodeInte
 	return list, nil
 }
 
+// Check reports ready without a login too: the free models work without one.
 func (o *openCode) Check(ctx context.Context) (Status, error) {
 	return o.check(ctx, o.environ(), func(ctx context.Context, bin string, _ []string) (domain.CLIState, string) {
 		list, err := o.integrations(ctx, bin)
 		if err != nil {
 			return domain.CLIStateError, err.Error()
 		}
-		for _, i := range list {
-			if len(i.Connections) > 0 {
-				return domain.CLIStateReady, ""
-			}
+		switch connected, _, blocked := openCodeLogins(list); {
+		case blocked:
+			return domain.CLIStateReady, "A sign-in has expired: sign in again. Free models still work."
+		case !connected:
+			return domain.CLIStateReady, "Free models only: sign in for more."
 		}
-		return domain.CLIStateNotLoggedIn, ""
+		return domain.CLIStateReady, ""
 	})
 }
 
 func (o *openCode) Models(ctx context.Context) ([]string, error) {
-	out, err := o.list(ctx, o.environ(), "models", "--standalone")
+	bin, err := o.find()
+	if err != nil {
+		return nil, err
+	}
+	stored, err := o.stored()
+	if err != nil {
+		return nil, err
+	}
+	// With only expired logins OpenCode still lists the paid models.
+	var extra []string
+	if stored {
+		list, err := o.integrations(ctx, bin)
+		if err != nil {
+			return nil, fmt.Errorf("opencode models: %w", err)
+		}
+		if _, allExpired, _ := openCodeLogins(list); allExpired {
+			extra = []string{o.noLogin()}
+		}
+	}
+	return o.models(ctx, extra...)
+}
+
+func (o *openCode) models(ctx context.Context, extra ...string) ([]string, error) {
+	out, err := o.list(ctx, o.environ(extra...), "models", "--standalone")
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +161,28 @@ func (o *openCode) Models(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
+// ignoreLogin reports whether a job has to run without the stored logins: an
+// expired one fails even a free model ("Reconnect OpenCode Console"). Paid
+// models keep them, so that the job reports the expiry.
+func (o *openCode) ignoreLogin(ctx context.Context, bin, model string) (bool, error) {
+	if stored, err := o.stored(); err != nil || !stored {
+		return false, err
+	}
+	list, err := o.integrations(ctx, bin)
+	if err != nil {
+		return false, err
+	}
+	_, allExpired, blocked := openCodeLogins(list)
+	switch {
+	case !blocked:
+		return false, nil
+	case model == "": // with another login left, the default may be that one's
+		return allExpired, nil
+	}
+	free, err := o.models(ctx, o.noLogin())
+	return slices.Contains(free, model), err
+}
+
 // Command sends the prompt on stdin, which `run` reads when it has no message
 // argument. There is no schema flag, so the schema is part of the prompt.
 func (o *openCode) Command(j Job) ([]string, []string, io.Reader, error) {
@@ -89,13 +191,21 @@ func (o *openCode) Command(j Job) ([]string, []string, io.Reader, error) {
 		return nil, nil, nil, err
 	}
 	argv := []string{bin, "run", "--standalone", "--format", "json", "--auto"}
-	env := o.environ()
+	var extra []string
 	switch j.Mode {
 	case domain.JobModeReadOnly:
-		env = o.environ("OPENCODE_CONFIG_CONTENT=" + openCodeReadOnly)
+		extra = []string{"OPENCODE_CONFIG_CONTENT=" + openCodeReadOnly}
 	case domain.JobModeWrite:
 	default:
 		return nil, nil, nil, badMode(j.Mode)
+	}
+	// The interface carries no context; each call below has its own timeout.
+	ignore, err := o.ignoreLogin(context.Background(), bin, j.Model)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("opencode: %w", err)
+	}
+	if ignore {
+		extra = append(extra, o.noLogin())
 	}
 	if j.Model != "" {
 		argv = append(argv, "--model", j.Model)
@@ -104,7 +214,7 @@ func (o *openCode) Command(j Job) ([]string, []string, io.Reader, error) {
 	if j.Schema != nil {
 		prompt += "\n\nAnswer with only one JSON object matching this JSON Schema, with no other text:\n" + string(j.Schema)
 	}
-	return argv, env, strings.NewReader(prompt), nil
+	return argv, o.environ(extra...), strings.NewReader(prompt), nil
 }
 
 type openCodeLine struct {

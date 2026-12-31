@@ -34,7 +34,7 @@ func TestCheck(t *testing.T) {
 		{domain.CLICodex, `echo 'Not logged in' >&2; exit 1`, out},
 		{domain.CLICodex, `echo boom >&2; exit 2`, bad},
 		{domain.CLIOpenCode, `echo '[{"id":"x","connections":[{"type":"credential","id":"c"}]}]'`, ready},
-		{domain.CLIOpenCode, `echo '[]'`, out},
+		{domain.CLIOpenCode, `echo '[]'`, ready}, // free models need no login
 		{domain.CLIOpenCode, `echo nope`, bad},
 		{domain.CLIOpenCode, `exit 1`, bad},
 		{domain.CLIMuse, `echo muse-a`, ready},
@@ -125,7 +125,7 @@ func TestModels(t *testing.T) {
 		{domain.CLIClaude, "exit 1", []string{"best", "fable", "opus", "sonnet", "haiku", "opusplan"}},
 		{domain.CLICodex, `echo '{"models":[{"slug":"a","visibility":"list"},{"slug":"b","visibility":"hide"}]}'`, []string{"a"}},
 		{domain.CLIOpenCode, `printf 'opencode/a\n\nsome warning here\nx/b\n'`, []string{"opencode/a", "x/b"}},
-		{domain.CLIMuse, `echo 'muse: a warning' >&2; printf 'muse-a\nmuse-b\n'`, []string{"muse-a", "muse-b"}},
+		{domain.CLIMuse, `echo 'muse: a warning' >&2; printf 'muse-a\nmuse-b\n'`, []string{"muse-a", "muse-a:contributor", "muse-b", "muse-b:contributor"}},
 	}
 	for _, tt := range tests {
 		got, err := newFake(t, tt.body).adapter(t, tt.name).Models(ctx)
@@ -327,7 +327,7 @@ func TestMuseListsModelsOutsideTheWorkingDirectory(t *testing.T) {
 	if err != nil || s.State != domain.CLIStateReady {
 		t.Errorf("check: %+v %v", s, err)
 	}
-	if got, err := a.Models(context.Background()); err != nil || !slices.Equal(got, []string{"muse-a"}) {
+	if got, err := a.Models(context.Background()); err != nil || !slices.Equal(got, []string{"muse-a", "muse-a:contributor"}) {
 		t.Errorf("models: %v %v", got, err)
 	}
 }

@@ -12,6 +12,10 @@ import (
 
 type muse struct{ base }
 
+// museContributor marks a model variant that opts the run into contributor mode,
+// under which Meta may train on what is sent. Muse lists only the base ids.
+const museContributor = ":contributor"
+
 // environ stops the launcher script from updating itself mid-job.
 func (m *muse) environ() []string { return m.env("MUSE_NO_AUTO_UPDATE=1") }
 
@@ -45,7 +49,7 @@ func (m *muse) Models(ctx context.Context) ([]string, error) {
 	for line := range strings.Lines(out) {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.ContainsAny(line, " \t") {
-			names = append(names, line)
+			names = append(names, line, line+museContributor)
 		}
 	}
 	return names, nil
@@ -53,7 +57,8 @@ func (m *muse) Models(ctx context.Context) ([]string, error) {
 
 // Command: --approval-mode never ALLOWS every tool, so read-only rests on the
 // disable flags alone. --trust-workspace and --yolo are never passed: either
-// would run repository hooks and MCP servers.
+// would run repository hooks and MCP servers. --contributor-mode is always
+// passed, so that no saved setting opts a run in silently.
 func (m *muse) Command(j Job) ([]string, []string, io.Reader, error) {
 	bin, err := m.find()
 	if err != nil {
@@ -62,7 +67,13 @@ func (m *muse) Command(j Job) ([]string, []string, io.Reader, error) {
 	if err := needFile(j.PromptFile, "prompt"); err != nil {
 		return nil, nil, nil, err
 	}
-	argv := []string{bin, "exec", "--json", "--approval-mode", "never", "--workspace", j.Dir, "--prompt-file", j.PromptFile}
+	model, contributor := strings.CutSuffix(j.Model, museContributor)
+	mode := "off"
+	if contributor {
+		mode = "on"
+	}
+	argv := []string{bin, "exec", "--json", "--approval-mode", "never", "--contributor-mode", mode,
+		"--workspace", j.Dir, "--prompt-file", j.PromptFile}
 	switch j.Mode {
 	case domain.JobModeReadOnly:
 		argv = append(argv, "--disable-write", "--disable-shell", "--disable-web-tools")
@@ -70,8 +81,8 @@ func (m *muse) Command(j Job) ([]string, []string, io.Reader, error) {
 	default:
 		return nil, nil, nil, badMode(j.Mode)
 	}
-	if j.Model != "" {
-		argv = append(argv, "--model", j.Model)
+	if model != "" {
+		argv = append(argv, "--model", model)
 	}
 	if j.Schema != nil {
 		if err := needFile(j.SchemaFile, "schema"); err != nil {

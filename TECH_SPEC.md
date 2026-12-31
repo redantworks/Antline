@@ -160,7 +160,7 @@ The contract is `internal/agentcli/contract.go`; `Parse` returns `[]Event`, beca
 | Claude | `claude -p --output-format stream-json --verbose --no-session-persistence --setting-sources user --strict-mcp-config --permission-mode dontAsk` | `--tools` and `--allowedTools` `Read,Grep,Glob,Edit,Write,Bash` | `--tools Read,Grep,Glob` | stdin | `--json-schema <json>` | `--max-turns` |
 | Codex | `codex exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check -C <dir> -` | `-s workspace-write` | `-s read-only --disable shell_tool --disable unified_exec` | stdin | `--output-schema <file>` | none |
 | OpenCode | `opencode run --standalone --format json --auto` | - | env `OPENCODE_CONFIG_CONTENT` denying all but `read`, `glob`, `grep` | stdin | in the prompt, validated by the harness | none |
-| Muse | `muse exec --json --approval-mode never --workspace <dir> --prompt-file <f>` | - | `--disable-write --disable-shell --disable-web-tools` | file | `--output-schema <file>` | `--max-model-steps` |
+| Muse | `muse exec --json --approval-mode never --contributor-mode off --workspace <dir> --prompt-file <f>` | - | `--disable-write --disable-shell --disable-web-tools` | file | `--output-schema <file>` | `--max-model-steps` |
 | agy (**unverified**) | `agy --no-server --input-format stream-json --output-format stream-json --disable-slash-commands` | `--mode accept-edits --sandbox --settings <json>` | **refused** | stdin, one `user` message | `--json-schema <json>` | none |
 
 Notes:
@@ -168,6 +168,8 @@ Notes:
 - Claude `plan` mode is not read-only (it wrote a file) and is not used.
 - **Codex read-only still allows command execution** (spike). Decision: read-only jobs stay allowed, limited by the sandbox, which blocks writes and network access (both observed with `codex sandbox -P :read-only`). Files readable by the agent user, including CLI credentials, stay readable; known secrets are redacted from output. The two `--disable` flags remove the shell tools as a second layer.
 - Muse `--approval-mode never` **allows** every tool; read-only rests on the disable flags alone.
+- Muse contributor mode is a per-run flag, not a model: `--list-models` gives base ids only. The adapter lists each also as `<id>:contributor`; that suffix is stripped and passes `--contributor-mode on`. Every other run, the CLI default included, passes `off`. Meta may use what a contributor run sends for training, and turning it off later may not withdraw it (third-party sources; no Meta primary document found). The flag is accepted by 1.5.5 (checked with the echo provider); no contributor run was made, and whether every model supports it is unverified.
+- **OpenCode needs no login.** Without one only free models are listed and the CLI default was `opencode/big-pickle` (2.5.1, proven with a read-only run), so it is `ready`. An expired OpenCode Console login fails even a free model (`Reconnect OpenCode Console`, proven) and lists the paid ones. For free models, and for the CLI default when no login works, such a run gets an empty `XDG_DATA_HOME`, which hides the stored logins without changing them (proven for `auth list` and `models`, not for a run). A paid model keeps the login and reports the expiry. A bad API key is not detected.
 
 Rules:
 - argv only, never a shell. The prompt goes through stdin or a file.
@@ -213,7 +215,7 @@ A job runs as the login's user and could write a fake link or code into the logi
 - The API never streams CLI output. It returns the state, the first https link on an allowed host (no user, port or backslash), the device code, and, after a failure or a rejected code, the CLI's last line with links and secrets removed. Output and the pasted code are not logged.
 - The browser polls every 1.5 s, with the random session ID that only the starter received.
 
-Model lists: `agy models`, `codex debug models`, `opencode models`, `muse exec --list-models`; Claude has none. Muse has no status command, so listing models is also its login check.
+Model lists: `agy models`, `codex debug models`, `opencode models`, `muse exec --list-models`; Claude has none. OpenCode's login check is `auth list`: no connection still counts as `ready` (free models). Muse has no status command, so listing models is also its login check.
 
 **Unverified:** Codex success output (no recording: record after `codex login`); the effect of Codex `--disable` and `--ignore-user-config` on a model run; `--output-schema` with Codex; Claude write mode with `--allowedTools`, `--json-schema` combined with `--tools`, and token login; OpenCode prompt on stdin (seen only in the binary) and `auth import`; all logout commands, the key logins, and every OAuth login past the authorization step; MCP tools under Muse read-only; everything about agy; every CLI as `antline-agent` on the target server.
 

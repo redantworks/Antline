@@ -22,7 +22,7 @@ func TestCommandIsolationAndModes(t *testing.T) {
 	const claudeBase = "-p --output-format stream-json --verbose --no-session-persistence --setting-sources user --strict-mcp-config --permission-mode dontAsk"
 	const codexBase = "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check"
 	const openCodeArgs = "run --standalone --format json --auto"
-	const museBase = "exec --json --approval-mode never --workspace /job --prompt-file /p"
+	const museBase = "exec --json --approval-mode never --contributor-mode off --workspace /job --prompt-file /p"
 	tests := []struct {
 		name  domain.CLIName
 		mode  domain.JobMode
@@ -107,6 +107,25 @@ func TestCommandOptions(t *testing.T) {
 			in, err := io.ReadAll(stdin)
 			if err != nil || !strings.Contains(string(in), `{"type":"object"}`) {
 				t.Errorf("opencode prompt lacks schema: %q %v", in, err)
+			}
+		}
+	}
+}
+
+func TestMuseContributorVariant(t *testing.T) {
+	a := newFake(t, "").adapter(t, domain.CLIMuse)
+	tests := []struct{ model, mode, flag string }{
+		{"", "off", ""},
+		{"muse-a", "off", "--model muse-a"},
+		{"muse-a:contributor", "on", "--model muse-a"},
+	}
+	for _, tt := range tests {
+		for _, job := range []domain.JobMode{domain.JobModeReadOnly, domain.JobModeWrite} {
+			argv, _, _, err := a.Command(Job{Dir: "/job", PromptFile: "/p", Model: tt.model, Mode: job})
+			got := strings.Join(argv, " ")
+			if err != nil || !strings.Contains(got, "--contributor-mode "+tt.mode+" ") ||
+				!strings.Contains(got, tt.flag) || strings.Contains(got, ":contributor") {
+				t.Errorf("%q %s: %q %v", tt.model, job, got, err)
 			}
 		}
 	}

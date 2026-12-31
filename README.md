@@ -205,6 +205,14 @@ sudo systemctl start antline-runner-agent.socket antline-runner-verify.socket \
 journalctl -u antline-api -f
 ```
 
+After an upgrade, run `install.sh` again and `systemctl restart` the services:
+`start` leaves running ones on the old binary. If the CLIs page says the
+installer service is not running:
+
+```bash
+sudo systemctl enable --now antline-installer.socket antline-installer.service
+```
+
 `install.sh` generates `ANTLINE_MASTER_KEY` and `JWT_SECRET` on first install
 and keeps existing env files. Back up `ANTLINE_MASTER_KEY`: without it the
 stored secrets cannot be decrypted. Postgres is not installed by the script;
@@ -224,6 +232,7 @@ Each runner needs its own socket directory, closed to other users, and reads no
 
 ```bash
 export ANTLINE_RUN_DIR="$HOME/.antline-dev/run" ANTLINE_DATA_DIR="$HOME/.antline-dev/data"
+export ANTLINE_CLI_DIR="$HOME/.antline-dev/cli"   # CLIs installed from the web
 install -d -m 0750 "$ANTLINE_RUN_DIR/agent" "$ANTLINE_RUN_DIR/verify" "$ANTLINE_DATA_DIR"
 # one terminal each, with the exports above
 ./bin/antline runner --role=agent
@@ -237,7 +246,7 @@ refuses to start unless you opt in, because jobs then run as the user that owns
 the installed programs; the page shows a warning.
 
 ```bash
-export ANTLINE_CLI_DIR="$HOME/.antline-dev/cli"   # for the installer and the agent runner
+# another terminal, with the same exports as above
 install -d -m 0750 "$ANTLINE_RUN_DIR/install"
 ANTLINE_ALLOW_INSECURE_INSTALL=1 ./bin/antline runner --role=install
 ```
@@ -294,6 +303,20 @@ Sign-ins and agent jobs exclude each other: sign-in is refused while a job runs,
 and tasks wait while a sign-in is open. Check
 each vendor's terms before using a subscription for automation. The runner needs
 outbound HTTPS.
+
+**OpenCode without a login.** Its free models work without any account, so an
+installed `opencode` is `ready`; sign in for more models. Without a login the CLI
+default is a free model. Free models receive your repository code, and some
+(including Big Pickle, the default) may use it for training; NVIDIA's free
+models forbid confidential data. See
+[OpenCode's privacy notes](https://opencode.ai/docs/zen/). An expired login does
+not stop the free models; a bad API key might.
+
+**Muse contributor variants.** Each Muse model is also listed as
+`<model>:contributor`. Only that choice runs with contributor mode on; every
+other run turns it off. Meta may use the prompts and code of a contributor run
+for training, and turning it off later may not withdraw what was sent
+(third-party sources; no Meta primary document found).
 
 **Caveats (not yet proven):**
 
