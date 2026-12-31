@@ -22,6 +22,9 @@ type CommitRequest struct {
 	AuthorName  string
 	AuthorEmail string
 	Patch       []byte
+	// MergeParents makes a merge commit with these parents, head first, whose
+	// tree is BaseSHA's plus the patch. The patch may then be empty.
+	MergeParents []string
 }
 
 type Mirrors interface {
@@ -29,6 +32,9 @@ type Mirrors interface {
 	Resolve(ctx context.Context, projectID uint, ref string) (sha string, err error)
 	Bundle(ctx context.Context, projectID uint, sha string, w io.Writer) error
 	Diff(ctx context.Context, projectID uint, base, head string) ([]byte, error)
+	// Merge merges base into head without a working tree. sha is a local commit
+	// of the result, conflict markers included, to use as CommitRequest.BaseSHA.
+	Merge(ctx context.Context, projectID uint, head, base string) (sha string, conflicted []string, err error)
 	// CommitPush uses a clean clone with hooks off and never force pushes.
 	CommitPush(ctx context.Context, r Repo, c CommitRequest) (sha string, err error)
 	Remove(ctx context.Context, projectID uint) error

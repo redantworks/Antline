@@ -43,6 +43,9 @@ func (s *service) Cancel(ctx context.Context, itemID uint) error {
 
 // Retry resumes from the step that stopped.
 func (s *service) Retry(ctx context.Context, itemID uint) error {
+	if handled, err := s.retryConflicts(ctx, itemID); handled || err != nil {
+		return err
+	}
 	return s.action(ctx, itemID, "retry", []domain.Status{domain.StatusNeedsHuman},
 		func(tx repository.Store, it *domain.Item, p *domain.Project) error {
 			tasks, err := tx.Tasks(ctx, it.ID)
@@ -58,6 +61,9 @@ func (s *service) Retry(ctx context.Context, itemID uint) error {
 				return s.startReview(ctx, tx, it, p)
 			case last == nil:
 				return s.start(ctx, tx, it, p)
+			case isResolution(*last) && last.HeadSHA == "":
+				// The conflicts are gone: what is on the branch is reviewed.
+				return s.startReview(ctx, tx, it, p)
 			case last.Kind == domain.TaskKindReview:
 				return s.retryReview(ctx, tx, it, p, tasks, last)
 			}
@@ -206,6 +212,13 @@ func (s *service) Approve(ctx context.Context, itemID uint, headSHA string) erro
 		return err
 	}
 	if (it.Status != domain.StatusReview && it.Status != domain.StatusNeedsHuman) || it.PRNumber == 0 {
+		tasks, err := s.Store.Tasks(ctx, itemID)
+		if err != nil {
+			return err
+		}
+		if it.Status == domain.StatusInProgress && resolving(tasks) {
+			return domain.ErrResolvingConflicts
+		}
 		return domain.ErrInvalidState
 	}
 	if headSHA == "" || headSHA != it.HeadSHA {
@@ -229,6 +242,13 @@ func (s *service) Approve(ctx context.Context, itemID uint, headSHA string) erro
 		if pull.HeadSHA != headSHA {
 			return fmt.Errorf("pull request head moved: %w", domain.ErrConflict)
 		}
+		// A canceled card is not restarted.
+		if it.Reason != reasonCanceled && conflicting(p, it, pull) {
+			if err := s.queueResolution(ctx, it.ID, headSHA, p.UserID, onApproval); err != nil {
+				return err
+			}
+			return domain.ErrResolvingConflicts
+		}
 		if rebased(it, pull) {
 			again := s.mutate(ctx, it.ID, func(tx repository.Store, it *domain.Item, p *domain.Project) error {
 				return s.startReview(ctx, tx, it, p)
@@ -243,6 +263,11 @@ func (s *service) Approve(ctx context.Context, itemID uint, headSHA string) erro
 	switch {
 	case errors.Is(err, github.ErrHeadMoved):
 		return errors.Join(domain.ErrConflict, err)
+	case conflictRefusal(err) && it.Reason != reasonCanceled && resolvable(p, it, pull):
+		if err := s.queueResolution(ctx, it.ID, headSHA, p.UserID, onApproval); err != nil {
+			return err
+		}
+		return domain.ErrResolvingConflicts
 	case errors.Is(err, github.ErrMergeRefused):
 		stop := s.mutate(ctx, it.ID, func(tx repository.Store, it *domain.Item, _ *domain.Project) error {
 			return s.needsHuman(ctx, tx, it, err.Error())

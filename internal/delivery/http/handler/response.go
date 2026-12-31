@@ -40,6 +40,8 @@ var statuses = []struct {
 	{domain.ErrInvalidInput, http.StatusBadRequest},
 	{domain.ErrUnauthorized, http.StatusUnauthorized},
 	{domain.ErrForbidden, http.StatusForbidden},
+	{domain.ErrResolvingConflicts, http.StatusConflict},
+	{domain.ErrUnresolvedConflicts, http.StatusConflict},
 	{github.ErrMergeRefused, http.StatusConflict},
 	{github.ErrHeadMoved, http.StatusConflict},
 	{domain.ErrConflict, http.StatusConflict},

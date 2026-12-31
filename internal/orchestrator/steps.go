@@ -37,6 +37,12 @@ func (s *service) plan(ctx context.Context, j *job) error {
 	if err != nil {
 		return s.retryOutput(ctx, j, err)
 	}
+	// Only the harness may name a task a conflict resolution.
+	for i := range plan.Tasks {
+		if plan.Tasks[i].Title == conflictTitle {
+			plan.Tasks[i].Title = "Planned: " + conflictTitle
+		}
+	}
 	j.run.Result.Plan = &plan
 	return s.finish(ctx, j, domain.TaskStateSucceeded,
 		func(tx repository.Store, it *domain.Item, p *domain.Project) error {
@@ -103,6 +109,9 @@ func (s *service) implement(ctx context.Context, j *job) error {
 		defer unlock()
 		return s.deliver(ctx, j)
 	}
+	if isResolution(*j.task) && j.item.PRNumber != 0 {
+		return s.resolve(ctx, j)
+	}
 	ref := j.proj.DefaultBranch
 	if j.item.HeadSHA != "" {
 		ref = j.item.Branch
@@ -119,13 +128,7 @@ func (s *service) implement(ctx context.Context, j *job) error {
 	var carry []byte
 	if prev != nil {
 		carry = prev.Patch
-		var out strings.Builder
-		for _, c := range prev.Result.Checks {
-			if c.ExitCode != 0 {
-				fmt.Fprintf(&out, "$ %s (exit %d)\n%s\n", c.Command, c.ExitCode, c.Output)
-			}
-		}
-		data = append(data, [2]string{"failed verification to fix", out.String()})
+		data = append(data, [2]string{"failed verification to fix", failures(prev.Result.Checks)})
 	}
 	res, err := s.runAgent(ctx, j, base, carry, runner.JobRequest{
 		Mode: domain.JobModeWrite, Prompt: prompt(j.agent, implementTask, data...),
@@ -133,34 +136,68 @@ func (s *service) implement(ctx context.Context, j *job) error {
 	if err != nil {
 		return s.abort(ctx, j, err)
 	}
-	if added := addedText(res.Patch); !bytes.Equal(s.Redact.Bytes(added), added) {
-		return s.abort(ctx, j, errSecret)
-	}
-	if err := s.validatePatch(res.Patch, domain.MaxPatchBytes); err != nil {
+	if err := s.checkPatch(ctx, j, base, res.Patch, nil); err != nil {
 		return s.abort(ctx, j, err)
+	}
+	return s.verifyAndPush(ctx, j, base, true)
+}
+
+func failures(checks []domain.CheckResult) string {
+	var out strings.Builder
+	for _, c := range checks {
+		if c.ExitCode != 0 {
+			fmt.Fprintf(&out, "$ %s (exit %d)\n%s\n", c.Command, c.ExitCode, c.Output)
+		}
+	}
+	return out.String()
+}
+
+// checkPatch vets what the agent changed on base and records it on the run.
+// conflicted lists the files of a merge that must be free of markers again.
+func (s *service) checkPatch(ctx context.Context, j *job, base string, patch []byte, conflicted []string) error {
+	if added := addedText(patch); !bytes.Equal(s.Redact.Bytes(added), added) {
+		return errSecret
+	}
+	if err := s.validatePatch(patch, domain.MaxPatchBytes); err != nil {
+		return err
 	}
 	// The patch text hides what a binary file holds.
 	bundle, err := s.bundle(ctx, j, base)
 	if err != nil {
-		return s.abort(ctx, j, err)
+		return err
 	}
-	leaked, err := s.patchLeaks(ctx, bytes.NewReader(bundle), base, res.Patch, s.Redact)
+	if len(conflicted) > 0 {
+		left, err := s.leftoverMarkers(ctx, bytes.NewReader(bundle), base, patch, conflicted)
+		if err != nil {
+			return fmt.Errorf("conflict marker check: %w", err)
+		}
+		if len(left) > 0 {
+			return fmt.Errorf("conflict markers are left in %s (a line of only = signs that belongs "+
+				"to the file also counts): resolve on GitHub", strings.Join(left, ", "))
+		}
+	}
+	leaked, err := s.patchLeaks(ctx, bytes.NewReader(bundle), base, patch, s.Redact)
 	if err != nil {
-		return s.abort(ctx, j, fmt.Errorf("secret scan: %w", err))
+		return fmt.Errorf("secret scan: %w", err)
 	}
 	if leaked {
-		return s.abort(ctx, j, errSecret)
+		return errSecret
 	}
-	j.run.Patch = res.Patch
+	j.run.Patch = patch
+	return nil
+}
 
+// verifyAndPush runs the project's commands on the run's patch, then commits
+// it. retry queues another agent attempt when they fail.
+func (s *service) verifyAndPush(ctx context.Context, j *job, base string, retry bool) error {
 	if len(j.proj.VerifyCommands) > 0 {
-		checks, err := s.verify(ctx, j, base, res.Patch)
+		checks, err := s.verify(ctx, j, base, j.run.Patch)
 		if err != nil {
 			return s.abort(ctx, j, err)
 		}
 		j.run.Result.Checks = checks
 		if !passed(checks) {
-			if j.task.Attempt > domain.MaxVerifyRetries {
+			if !retry || j.task.Attempt > domain.MaxVerifyRetries {
 				return s.abort(ctx, j, errors.New("verification still fails after retries"))
 			}
 			j.run.State = domain.RunStateFailed
@@ -246,12 +283,18 @@ func (s *service) push(ctx context.Context, j *job, base string) error {
 	if stop {
 		return s.abort(ctx, j, errJobCanceled)
 	}
+	// The pull request may have been closed or retargeted during the run.
+	if len(j.mergeParents) > 0 {
+		if err := s.stillResolvable(ctx, j); err != nil {
+			return s.abort(ctx, j, err)
+		}
+	}
 	repo, err := s.repo(ctx, j)
 	if err != nil {
 		return s.abort(ctx, j, err)
 	}
 	sha, err := s.Mirrors.CommitPush(ctx, repo, workspace.CommitRequest{
-		BaseSHA: base, Branch: j.item.Branch, Patch: j.run.Patch,
+		BaseSHA: base, Branch: j.item.Branch, Patch: j.run.Patch, MergeParents: j.mergeParents,
 		Message:    s.redacted(j.task.Title, maxTitle),
 		AuthorName: "Antline", AuthorEmail: "antline@users.noreply.github.com",
 	})

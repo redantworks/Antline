@@ -92,7 +92,7 @@ func (s *service) reconcileProject(ctx context.Context, p *domain.Project) error
 		if it.Status == domain.StatusReview {
 			errs = append(errs, s.queueReview(ctx, it.ID))
 		}
-		if it.Status == domain.StatusReview && it.ReviewedSHA != "" {
+		if it.Status == domain.StatusReview && (it.ReviewedSHA != "" || it.Kind == domain.ItemKindIssue) {
 			errs = append(errs, s.pendingMerge(ctx, p.ID, it.ID))
 		}
 	}
@@ -185,7 +185,8 @@ func (s *service) reassign(ctx context.Context, itemID uint) error {
 	})
 }
 
-// pendingMerge applies the merge policy to a card that passed review.
+// pendingMerge applies the merge policy to a card that passed review, and
+// looks for conflicts on a harness PR that waits for a human.
 func (s *service) pendingMerge(ctx context.Context, projectID, itemID uint) error {
 	p, unlock, err := s.lockedProject(ctx, projectID)
 	if err != nil {
@@ -197,8 +198,8 @@ func (s *service) pendingMerge(ctx context.Context, projectID, itemID uint) erro
 		return err
 	}
 	harness := it.Kind == domain.ItemKindIssue
-	if it.Status != domain.StatusReview || it.PRNumber == 0 || !p.AutoApproval ||
-		(!harness && !p.AutoApprovalExternal) {
+	auto := p.AutoApproval && (harness || p.AutoApprovalExternal) && it.ReviewedSHA != ""
+	if it.Status != domain.StatusReview || it.PRNumber == 0 || (!harness && !auto) {
 		return nil
 	}
 	tasks, err := s.Store.Tasks(ctx, it.ID)
@@ -210,7 +211,11 @@ func (s *service) pendingMerge(ctx context.Context, projectID, itemID uint) erro
 	}) {
 		return nil
 	}
-	err = s.tryMerge(ctx, p, it, tasks)
+	if auto {
+		err = s.tryMerge(ctx, p, it, tasks)
+	} else {
+		err = s.checkConflicts(ctx, p, it)
+	}
 	return errors.Join(err, s.noteRevoked(ctx, p, err))
 }
 
@@ -228,6 +233,9 @@ func (s *service) tryMerge(ctx context.Context, p *domain.Project, it *domain.It
 	}
 	if pull.State == stateClosed {
 		return nil // PullSeen closes the card
+	}
+	if conflicting(p, it, pull) {
+		return s.autoResolve(ctx, it)
 	}
 	in, since, err := s.mergeInput(ctx, ref, p, it, tasks, pull)
 	if err != nil {
@@ -264,14 +272,7 @@ func (s *service) tryMerge(ctx context.Context, p *domain.Project, it *domain.It
 	case MergeReview:
 		return review()
 	case MergeWait, MergeAwaitHuman:
-		return update(func(_ repository.Store, cur *domain.Item, _ *domain.Project) error {
-			if action == MergeAwaitHuman {
-				cur.Reason = reason // the card stays in review and says why
-			} else if cur.ChecksWaitSince == nil {
-				cur.ChecksWaitSince = &since
-			}
-			return nil
-		})
+		return update(noteWait(action, reason, since))
 	case MergeNow:
 		// A cancel or send-back may have arrived while GitHub was queried.
 		cur, err := s.Store.Item(ctx, it.ID)
@@ -290,6 +291,8 @@ func (s *service) tryMerge(ctx context.Context, p *domain.Project, it *domain.It
 		switch err := s.merge(ctx, ref, it, pull, note); {
 		case errors.Is(err, github.ErrHeadMoved):
 			return review()
+		case conflictRefusal(err) && resolvable(p, it, pull):
+			return s.autoResolve(ctx, it)
 		case errors.Is(err, github.ErrMergeRefused):
 			return stop(err.Error())
 		case err != nil:
@@ -299,6 +302,18 @@ func (s *service) tryMerge(ctx context.Context, p *domain.Project, it *domain.It
 		return errors.Join(err, s.merged(ctx, p, it.ID, detail, 0))
 	}
 	return nil
+}
+
+// noteWait records why a card stays in review, or since when it waits.
+func noteWait(action MergeAction, reason string, since time.Time) apply {
+	return func(_ repository.Store, it *domain.Item, _ *domain.Project) error {
+		if action == MergeAwaitHuman {
+			it.Reason = reason // the card stays in review and says why
+		} else if it.ChecksWaitSince == nil {
+			it.ChecksWaitSince = &since
+		}
+		return nil
+	}
 }
 
 // countMergeFailure lets the next pass retry, a few times.

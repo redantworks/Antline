@@ -345,6 +345,14 @@ type fakeMirrors struct {
 	// sha and bundle, when set, stand for a real repository.
 	sha    string
 	bundle []byte
+	// conflicted is what Merge reports; merges lists the "head base" asked for.
+	conflicted []string
+	merges     []string
+}
+
+func (m *fakeMirrors) Merge(_ context.Context, _ uint, head, base string) (string, []string, error) {
+	m.merges = append(m.merges, head+" "+base)
+	return "sha-merge", m.conflicted, m.faults["Merge"]
 }
 
 func (m *fakeMirrors) Fetch(context.Context, workspace.Repo, ...string) error {

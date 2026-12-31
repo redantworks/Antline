@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -34,6 +35,10 @@ type service struct {
 	Deps
 	validatePatch func([]byte, int) error
 	patchLeaks    func(context.Context, io.Reader, string, []byte, *redact.Redactor) (bool, error)
+
+	leftoverMarkers func(context.Context, io.Reader, string, []byte, []string) ([]string, error)
+	patchFiles      func([]byte) ([]string, error)
+	conflictChecks  sync.Map // item ID to conflictCheck; a restart only asks again
 }
 
 // New returns the orchestrator. Redact and Now default to the standard ones.
@@ -44,7 +49,10 @@ func New(d Deps) Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &service{Deps: d, validatePatch: workspace.ValidatePatch, patchLeaks: workspace.PatchLeaks}
+	return &service{
+		Deps: d, validatePatch: workspace.ValidatePatch, patchLeaks: workspace.PatchLeaks,
+		leftoverMarkers: workspace.LeftoverMarkers, patchFiles: workspace.PatchFiles,
+	}
 }
 
 func (s *service) redacted(text string, max int) string {

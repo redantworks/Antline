@@ -35,6 +35,8 @@ type job struct {
 	run   *domain.Run // nil until a CLI is started
 	// base of the pull request a review judges
 	baseRef, baseSHA string
+	// parents of the merge commit a conflict resolution pushes
+	mergeParents []string
 }
 
 type apply func(repository.Store, *domain.Item, *domain.Project) error

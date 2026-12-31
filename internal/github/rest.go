@@ -174,9 +174,13 @@ func (c *client) pullWith(ctx context.Context, r Ref, number int, known map[stri
 	if err != nil {
 		return Pull{}, err
 	}
-	ok, err := c.collaborator(ctx, r, w.User.Login, known)
-	if err != nil {
-		return Pull{}, err
+	var ok bool
+	// A single pull by an App, as Antline's own are, is read often: its author
+	// is no collaborator, so the request for that is saved.
+	if known != nil || !strings.HasSuffix(w.User.Login, "[bot]") {
+		if ok, err = c.collaborator(ctx, r, w.User.Login, known); err != nil {
+			return Pull{}, err
+		}
 	}
 	return w.pull(ok), nil
 }

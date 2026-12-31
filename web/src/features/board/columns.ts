@@ -92,7 +92,8 @@ export function visibleCards<T extends Pick<Item, "updated_at">>(
 /** Why nothing is happening on a card that is not an error. */
 export function cardNote(item: Pick<Item, "status" | "reason" | "blocked">): string {
   if (item.blocked) return `Not starting: ${item.blocked}`;
-  return item.status === "todo" ? item.reason : "";
+  // In progress, a reason is what Antline is doing, such as resolving conflicts.
+  return item.status === "todo" || item.status === "in_progress" ? item.reason : "";
 }
 
 /** A done card also has a reason ("merged"), which is not an error. */

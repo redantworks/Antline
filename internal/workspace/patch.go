@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -21,24 +22,37 @@ var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
 // format of "git diff" is accepted, so no file can hide between sections.
 // Symlinks are checked again on the applied tree (see applyPatch).
 func ValidatePatch(patch []byte, maxBytes int) error {
+	_, err := parsePatch(patch, maxBytes)
+	return err
+}
+
+// PatchFiles validates patch and lists the files it touches, both names of a
+// rename included.
+func PatchFiles(patch []byte) ([]string, error) {
+	return parsePatch(patch, len(patch))
+}
+
+func parsePatch(patch []byte, maxBytes int) ([]string, error) {
 	if len(bytes.TrimSpace(patch)) == 0 {
-		return ErrEmptyPatch
+		return nil, ErrEmptyPatch
 	}
 	if len(patch) > maxBytes {
-		return ErrPatchTooLarge
+		return nil, ErrPatchTooLarge
 	}
 	p := &parser{lines: strings.Split(strings.TrimSuffix(string(patch), "\n"), "\n")}
 	for p.i < len(p.lines) {
 		if err := p.file(); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	slices.Sort(p.files)
+	return slices.Compact(p.files), nil
 }
 
 type parser struct {
 	lines []string
 	i     int
+	files []string
 }
 
 // section is the header of one file in a patch.
@@ -72,6 +86,7 @@ func (p *parser) file() error {
 			return err
 		}
 	}
+	p.files = append(p.files, from, to)
 	target, binary, err := p.body()
 	if err != nil {
 		return err

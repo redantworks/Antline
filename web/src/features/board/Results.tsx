@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cliModel, label } from "@/lib/format";
+import { label, runBy } from "@/lib/format";
 import type { Run } from "@/lib/types";
 
 export function CheckList({ checks }: { checks: Run["checks"] }) {
@@ -36,7 +36,7 @@ export function ReviewList({ runs }: { runs: Run[] }) {
         <Card key={run.id}>
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-3 text-sm">
-              {run.agent.name} ({cliModel(run.agent.cli, run.agent.model)})
+              {runBy(run.agent)}
               <Badge variant={run.verdict?.verdict === "pass" ? "done" : "needs"}>
                 {label(run.verdict?.verdict ?? "")}
               </Badge>

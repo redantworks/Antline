@@ -23,7 +23,7 @@ import { useItemStream } from "@/features/board/live";
 import { background } from "@/features/board/modal";
 import { stepStates, type StepState } from "@/features/board/progress";
 import { listColumns } from "@/features/projects/api";
-import { cliModel, label, money, time } from "@/lib/format";
+import { label, money, runBy, time } from "@/lib/format";
 import { reasonIsError } from "@/features/board/columns";
 import { useAction, useLoad } from "@/lib/hooks";
 import type { ItemDetail, Run } from "@/lib/types";
@@ -267,7 +267,7 @@ function failure(run: Run) {
 function RunLine({ run }: { run: Run }) {
   return (
     <p className="text-xs text-muted-foreground">
-      Run {run.id}: {run.agent.name} ({cliModel(run.agent.cli, run.agent.model)}) · {run.state}
+      Run {run.id}: {runBy(run.agent)} · {run.state}
       {failure(run)} · {run.tokens_in} in,{" "}
       {run.tokens_out} out · {money(run.cost_usd)} · {time(run.created_at)}
     </p>

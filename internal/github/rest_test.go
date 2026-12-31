@@ -327,3 +327,17 @@ func TestCanWrite(t *testing.T) {
 		t.Errorf("403 must be an error: %v, %v", got, err)
 	}
 }
+
+// Given a pull request opened by an App, when it is read, then no permission
+// request is made.
+func TestPullByAnAppSkipsThePermissionLookup(t *testing.T) {
+	f := pollFake(t)
+	f.on(pull2, ok(strings.Replace(pullJSON, `"login":"ann"`, `"login":"antline[bot]"`, 1)))
+	p, err := f.c.Pull(ctx, ref, 2)
+	if err != nil || p.AuthorIsCollaborator {
+		t.Fatalf("pull = %+v, %v", p, err)
+	}
+	if n := len(f.calls("GET /repos/acme/app/collaborators/antline[bot]/permission")); n != 0 {
+		t.Fatalf("lookups = %d", n)
+	}
+}

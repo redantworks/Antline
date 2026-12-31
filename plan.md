@@ -542,3 +542,37 @@ Other required cases:
 | Given daily limit, pause or CLI not ready, then the task stays queued | repository |
 | Given unverified email or one not allowed, then sign-in is rejected | usecase |
 | Given missing env, then the subcommand fails; runner config needs no DB or key | config |
+
+## Proposed: resolve merge conflicts on harness pull requests (awaiting approval)
+
+Scope: pull requests made by Antline only. Never forks or other people's PRs.
+
+Trigger: GitHub reports the PR as not mergeable (reconcile or Approve). The harness
+queues an implement task "Resolve merge conflicts", at most 2 times, then Needs You.
+No manual button and no change to `orchestrator.Service`.
+
+Flow:
+1. The harness merges the default branch into the PR head in the trusted mirror
+   (`git merge-tree --write-tree`) and makes a throwaway commit holding the
+   conflict markers. A clean merge skips the agent.
+2. The job gets that commit; the agent removes the conflicts. The first attempt may
+   change only the conflicted files; a retry after failed verification may change
+   others. No `.git` from the job directory is trusted.
+3. The harness rejects leftover markers, then runs the existing patch checks,
+   secret scan and verification.
+4. It pushes a merge commit with parents (PR head, default branch). No force push.
+5. The new head is reviewed again; approval rules do not change.
+
+Needs You instead: binary or delete/modify conflicts, or a failed merge.
+
+Frozen contract change (needs approval), `internal/workspace/contract.go`:
+- `Mirrors.Merge(ctx, projectID, head, base) (sha string, conflicted []string, err error)`
+- `CommitRequest.MergeParents []string`
+
+Delivery, each with tests from the spec, then an independent review:
+1. workspace: merge and merge-commit push.
+2. orchestrator: trigger, task, retry limit, marker check.
+3. web: readable message and card state instead of the raw GitHub error.
+
+Risk: a merge brings in workflow files already on the default branch; GitHub may
+refuse the push without the `workflows` permission. Then the card goes to Needs You.

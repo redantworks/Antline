@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -184,8 +185,21 @@ func (m *mirrors) CommitPush(ctx context.Context, r Repo, c CommitRequest) (stri
 	if err := checkRef(ctx, "refs/heads/"+c.Branch); err != nil {
 		return "", err
 	}
-	if err := ValidatePatch(c.Patch, domain.MaxPatchBytes); err != nil {
-		return "", err
+	merge := len(c.MergeParents) > 0
+	if merge && len(c.MergeParents) < 2 {
+		return "", fmt.Errorf("%w: a merge needs two parents", domain.ErrInvalidInput)
+	}
+	for _, sha := range c.MergeParents {
+		if err := checkSHA(sha); err != nil {
+			return "", err
+		}
+	}
+	// A clean merge has nothing to add to BaseSHA.
+	patched := !merge || len(bytes.TrimSpace(c.Patch)) > 0
+	if patched {
+		if err := ValidatePatch(c.Patch, domain.MaxPatchBytes); err != nil {
+			return "", err
+		}
 	}
 	tmp, err := os.MkdirTemp(m.root, "commit-")
 	if err != nil {
@@ -201,25 +215,23 @@ func (m *mirrors) CommitPush(ctx context.Context, r Repo, c CommitRequest) (stri
 			return "", err
 		}
 	}
-	if err := applyPatch(ctx, clone, c.Patch); err != nil {
-		return "", err
+	if patched {
+		if err := applyPatch(ctx, clone, c.Patch); err != nil {
+			return "", err
+		}
 	}
 	author := []string{
 		"GIT_AUTHOR_NAME=" + c.AuthorName, "GIT_AUTHOR_EMAIL=" + c.AuthorEmail,
 		"GIT_COMMITTER_NAME=" + c.AuthorName, "GIT_COMMITTER_EMAIL=" + c.AuthorEmail,
 	}
-	if _, err := git(ctx, gitOpts{env: author, stdin: strings.NewReader(c.Message)},
-		"-C", clone, "commit", "--quiet", "--no-verify", "--file=-"); err != nil {
-		return "", err
-	}
-	out, err := git(ctx, gitOpts{}, "-C", clone, "rev-parse", "HEAD")
+	sha, err := commit(ctx, clone, gitOpts{env: author, stdin: strings.NewReader(c.Message)}, c.MergeParents)
 	if err != nil {
 		return "", err
 	}
 	// No "+" and no --force: a branch that moved rejects the push.
 	err = m.retry(ctx, func() error {
 		_, err := git(ctx, gitOpts{env: env}, "-C", clone, "push", "--no-verify", "--",
-			r.CloneURL, "HEAD:refs/heads/"+c.Branch)
+			r.CloneURL, sha+":refs/heads/"+c.Branch)
 		if err != nil && strings.Contains(err.Error(), "rejected]") {
 			return permanent{fmt.Errorf("%w: %w", ErrPushRejected, err)}
 		}
@@ -228,7 +240,31 @@ func (m *mirrors) CommitPush(ctx context.Context, r Repo, c CommitRequest) (stri
 	if err != nil {
 		return "", scrub(err, r.Token)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return sha, nil
+}
+
+// commit records the index of clone: on top of HEAD, or with exactly parents.
+func commit(ctx context.Context, clone string, o gitOpts, parents []string) (string, error) {
+	if len(parents) == 0 {
+		if _, err := git(ctx, o, "-C", clone, "commit", "--quiet", "--no-verify", "--file=-"); err != nil {
+			return "", err
+		}
+		return revision(git(ctx, gitOpts{}, "-C", clone, "rev-parse", "HEAD"))
+	}
+	tree, err := revision(git(ctx, gitOpts{}, "-C", clone, "write-tree"))
+	if err != nil {
+		return "", err
+	}
+	args := []string{"-C", clone, "commit-tree", tree, "-F", "-"}
+	for _, p := range parents {
+		args = append(args, "-p", p)
+	}
+	return revision(git(ctx, o, args...))
+}
+
+// revision trims the object id a git command printed.
+func revision(out []byte, err error) (string, error) {
+	return strings.TrimSpace(string(out)), err
 }
 
 func (m *mirrors) Remove(_ context.Context, projectID uint) error {

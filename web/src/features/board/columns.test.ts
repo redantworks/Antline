@@ -95,6 +95,12 @@ test("only a needs_human reason is shown as an error", () => {
   expect(reasonIsError({ status: "needs_human", reason: "" })).toBe(false);
 });
 
+test("Given a card whose conflicts are being resolved, then the card says so", () => {
+  const reason = "Antline is resolving merge conflicts";
+  expect(cardNote({ status: "in_progress", reason, blocked: "" })).toBe(reason);
+  expect(reasonIsError({ status: "in_progress", reason })).toBe(false);
+});
+
 test("Given queued work that cannot start, then the card says why", () => {
   expect(cardNote({ status: "in_progress", reason: "", blocked: "the claude CLI is not ready" })).toBe(
     "Not starting: the claude CLI is not ready",

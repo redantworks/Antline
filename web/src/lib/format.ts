@@ -22,3 +22,8 @@ export function lines(text: string): string[] {
 export function cliModel(cli: string, model: string): string {
   return `${cli} / ${model || "default model"}`;
 }
+
+/** Who made a run. Antline's own runs, such as a clean merge, have no CLI. */
+export function runBy(agent: { name: string; cli: string; model: string }): string {
+  return agent.cli ? `${agent.name} (${cliModel(agent.cli, agent.model)})` : agent.name;
+}
