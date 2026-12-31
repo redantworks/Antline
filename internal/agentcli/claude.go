@@ -49,10 +49,12 @@ func (c *claude) environ() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Every call has a fresh HOME, where an update would be downloaded again.
+	env := c.env("DISABLE_AUTOUPDATER=1")
 	if name := claudeEnvVars[cred.Method]; name != "" {
-		return c.env(name + "=" + cred.Secret), nil
+		env = append(env, name+"="+cred.Secret)
 	}
-	return c.env(), nil
+	return env, nil
 }
 
 func (c *claude) Check(ctx context.Context) (Status, error) {
@@ -76,8 +78,12 @@ func (c *claude) Check(ctx context.Context) (Status, error) {
 	})
 }
 
-// Models returns nothing: the CLI has no command that lists them.
-func (c *claude) Models(context.Context) ([]string, error) { return nil, nil }
+// Models returns the model aliases of code.claude.com/docs/en/model-config: the
+// CLI has no command that lists models. "default" is the empty choice, and the
+// "[1m]" aliases do not pass the model name pattern.
+func (c *claude) Models(context.Context) ([]string, error) {
+	return []string{"best", "fable", "opus", "sonnet", "haiku", "opusplan"}, nil
+}
 
 func (c *claude) Command(j Job) ([]string, []string, io.Reader, error) {
 	bin, err := c.find()

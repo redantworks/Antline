@@ -3,8 +3,10 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
@@ -579,5 +581,60 @@ func TestSinkErrors(t *testing.T) {
 	w.seePull(p)
 	if len(w.store.items) != 0 {
 		t.Fatal("closed things never seen create no card")
+	}
+}
+
+// A CLI sign-in makes the runner refuse jobs: the task waits for it.
+func TestJobWaitsForSignIn(t *testing.T) {
+	old := busyWait
+	busyWait = time.Millisecond
+	t.Cleanup(func() { busyWait = old })
+	w := newWorld(t)
+	w.ok(w.svc.IssueSeen(ctx, 1, issue(1, true)))
+	inner, refused := w.agents.run, 0
+	w.agents.run = func(r runner.JobRequest) (runner.JobResult, error) {
+		if refused < 3 {
+			refused++
+			return runner.JobResult{}, fmt.Errorf("runner: %w", runner.ErrBusy)
+		}
+		return inner(r)
+	}
+	w.steps("plan")
+	w.want("issue", "in_progress", "")
+	if refused != 3 || len(w.store.runs) != 1 {
+		t.Fatalf("refused %d, %d runs", refused, len(w.store.runs))
+	}
+}
+
+// Stopping the worker while a task waits queues it again; cancel cancels it.
+func TestWaitingJobIsStopped(t *testing.T) {
+	for _, how := range []string{"shutdown", "cancel"} {
+		t.Run(how, func(t *testing.T) {
+			w := newWorld(t)
+			w.ok(w.svc.IssueSeen(ctx, 1, issue(1, true)))
+			old := busyWait
+			busyWait = time.Millisecond
+			t.Cleanup(func() { busyWait = old })
+			running, stop := context.WithCancel(ctx)
+			defer stop()
+			w.agents.run = func(runner.JobRequest) (runner.JobResult, error) {
+				if how == "shutdown" {
+					stop()
+				} else {
+					w.ok(w.svc.Cancel(ctx, w.item("issue").ID))
+				}
+				return runner.JobResult{}, runner.ErrBusy
+			}
+			tk := w.claim()
+			_ = w.svc.Execute(running, tk)
+			if how == "cancel" {
+				w.want("issue", "needs_human", reasonCanceled)
+				return
+			}
+			w.want("issue", "in_progress", "")
+			if got := w.store.tasks[tk.ID]; got.State != domain.TaskStateQueued || got.Attempt != tk.Attempt {
+				t.Fatalf("%+v", got)
+			}
+		})
 	}
 }

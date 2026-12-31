@@ -56,9 +56,12 @@ type Config struct {
 
 // RunnerConfig deliberately has no database or key settings.
 type RunnerConfig struct {
-	Role       string // "agent" or "verify"
+	Role       string // "agent", "verify" or "install"
 	SocketPath string
 	HomeDir    string
+	CLIDir     string
+	// AllowUnisolatedInstall is for development only.
+	AllowUnisolatedInstall bool
 }
 
 // LoadWorker reads what the worker needs: database, master key, directories.
@@ -85,14 +88,22 @@ func LoadWorker() (*Config, error) {
 
 // LoadRunner does not read .env: that file may hold database and key values.
 func LoadRunner(role string) (*RunnerConfig, error) {
-	cfg := &RunnerConfig{Role: role}
+	cfg := &RunnerConfig{
+		Role: role, CLIDir: getEnv("ANTLINE_CLI_DIR", "/opt/antline/cli"),
+		AllowUnisolatedInstall: os.Getenv("ANTLINE_ALLOW_INSECURE_INSTALL") == "1",
+	}
+	if !filepath.IsAbs(cfg.CLIDir) {
+		return nil, errors.New("ANTLINE_CLI_DIR must be an absolute path")
+	}
 	switch role {
 	case "agent":
 		cfg.SocketPath = AgentSocket(runDir())
 	case "verify":
 		cfg.SocketPath = VerifySocket(runDir())
+	case "install":
+		cfg.SocketPath = InstallSocket(runDir())
 	default:
-		return nil, fmt.Errorf("unknown runner role %q (agent|verify)", role)
+		return nil, fmt.Errorf("unknown runner role %q (agent|verify|install)", role)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -105,6 +116,10 @@ func LoadRunner(role string) (*RunnerConfig, error) {
 func AgentSocket(runDir string) string { return filepath.Join(runDir, "agent", "runner.sock") }
 
 func VerifySocket(runDir string) string { return filepath.Join(runDir, "verify", "runner.sock") }
+
+func InstallSocket(runDir string) string {
+	return filepath.Join(runDir, "install", "installer.sock")
+}
 
 func runDir() string { return getEnv("ANTLINE_RUN_DIR", "/run/antline") }
 

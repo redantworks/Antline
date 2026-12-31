@@ -107,31 +107,19 @@ func (a *App) saveAgent(ctx context.Context, agent *domain.Agent, in AgentInput)
 	agent.Roles = slices.Compact(agent.Roles)
 	// An unchanged model stays valid even if the detected list changed since.
 	if in.CLI != nil || in.Model != nil {
-		if err := a.checkModel(ctx, agent.CLI, agent.Model); err != nil {
+		if err := checkModel(agent.Model); err != nil {
 			return err
 		}
 	}
 	return a.Store.SaveAgent(ctx, agent)
 }
 
-// checkModel accepts "" (CLI default), and requires a detected model when the
-// list is known. Claude takes free text.
-func (a *App) checkModel(ctx context.Context, name domain.CLIName, model string) error {
-	if model == "" {
-		return nil
-	}
-	if !modelName.MatchString(model) {
+// checkModel accepts "" (CLI default) and any well-formed name: detected lists
+// can lag behind the CLI, so an unlisted name is left for the CLI to judge. The
+// pattern keeps it from being read as an option.
+func checkModel(model string) error {
+	if model != "" && !modelName.MatchString(model) {
 		return invalid("invalid model name")
-	}
-	if name == domain.CLIClaude {
-		return nil
-	}
-	cli, err := a.storedCLI(ctx, name)
-	if err != nil {
-		return err
-	}
-	if len(cli.Models) > 0 && !slices.Contains(cli.Models, model) {
-		return invalid("model is not available for this CLI")
 	}
 	return nil
 }

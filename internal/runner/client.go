@@ -129,6 +129,42 @@ func (c *client) Logout(ctx context.Context, name domain.CLIName) error {
 	return c.call(ctx, loginLimit+writeLimit, http.MethodPost, "/clis/"+url.PathEscape(string(name))+"/logout", nil, nil)
 }
 
+func loginPath(name domain.CLIName, parts ...string) string {
+	p := "/clis/" + url.PathEscape(string(name)) + "/oauth"
+	for _, part := range parts {
+		p += "/" + url.PathEscape(part)
+	}
+	return p
+}
+
+type startLogin struct {
+	Provider string `json:"provider"`
+}
+
+type loginInput struct {
+	Input string `json:"input"`
+}
+
+func (c *client) StartLogin(ctx context.Context, name domain.CLIName, provider string) (LoginSession, error) {
+	var out LoginSession
+	err := c.call(ctx, loginLimit, http.MethodPost, loginPath(name), startLogin{provider}, &out)
+	return out, err
+}
+
+func (c *client) LoginStatus(ctx context.Context, name domain.CLIName, id string) (LoginSession, error) {
+	var out LoginSession
+	err := c.call(ctx, writeLimit, http.MethodGet, loginPath(name, id), nil, &out)
+	return out, err
+}
+
+func (c *client) LoginInput(ctx context.Context, name domain.CLIName, id, input string) error {
+	return c.call(ctx, writeLimit, http.MethodPost, loginPath(name, id, "input"), loginInput{input}, nil)
+}
+
+func (c *client) CancelLogin(ctx context.Context, name domain.CLIName, id string) error {
+	return c.call(ctx, killLimit+writeLimit, http.MethodDelete, loginPath(name, id), nil, nil)
+}
+
 func (c *client) Kill(ctx context.Context, jobID string) error {
 	return c.call(ctx, killLimit+writeLimit, http.MethodDelete, "/jobs/"+url.PathEscape(jobID), nil, nil)
 }

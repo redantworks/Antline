@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
@@ -36,7 +37,9 @@ type App struct {
 	Orchestrator orchestrator.Service
 	Mirrors      workspace.Mirrors
 	Box          *secretbox.Box
-	FrontendURL  string // public base URL, used in the GitHub App manifest
+	Installer    runner.InstallerClient
+	InstallPoll  time.Duration // how often a running install is checked; 0 = 2s
+	FrontendURL  string        // public base URL, used in the GitHub App manifest
 
 	settingsMu sync.Mutex // serializes read-modify-write of user settings
 	tokenMu    sync.Mutex // serializes user token refresh, which spends the old one

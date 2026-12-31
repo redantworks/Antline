@@ -54,6 +54,51 @@ func (h *AppHandler) logout(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *AppHandler) startOAuth(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Provider string `json:"provider"`
+	}
+	if decodeStrict(w, r, &in) {
+		v, err := h.app.StartOAuth(r.Context(), userID(r), cliName(r), in.Provider)
+		reply(w, v, err)
+	}
+}
+
+func (h *AppHandler) oauthStatus(w http.ResponseWriter, r *http.Request) {
+	v, err := h.app.OAuthStatus(r.Context(), cliName(r), chi.URLParam(r, "id"))
+	w.Header().Set("Cache-Control", "no-store") // holds a device code
+	reply(w, v, err)
+}
+
+// oauthInput passes the pasted code through; it is never logged.
+func (h *AppHandler) oauthInput(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Input string `json:"input"`
+	}
+	if decodeStrict(w, r, &in) {
+		replyEmpty(w, h.app.OAuthInput(r.Context(), cliName(r), chi.URLParam(r, "id"), in.Input))
+	}
+}
+
+func (h *AppHandler) cancelOAuth(w http.ResponseWriter, r *http.Request) {
+	if decodeStrict(w, r, &struct{}{}) {
+		replyEmpty(w, h.app.CancelOAuth(r.Context(), cliName(r), chi.URLParam(r, "id")))
+	}
+}
+
+func (h *AppHandler) installs(w http.ResponseWriter, r *http.Request) {
+	v, err := h.app.Installs(r.Context())
+	reply(w, v, err)
+}
+
+// install takes only the CLI name in the path; any field in the body is refused.
+func (h *AppHandler) installCLI(w http.ResponseWriter, r *http.Request) {
+	if decodeStrict(w, r, &struct{}{}) {
+		v, err := h.app.Install(r.Context(), userID(r), cliName(r))
+		reply(w, v, err)
+	}
+}
+
 func (h *AppHandler) testCLI(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Model string `json:"model"`

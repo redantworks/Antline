@@ -54,8 +54,9 @@ func jobCgroup(parent string) (dir *os.File, release func(), err error) {
 	}, nil
 }
 
-// sweep kills every process of the cgroup tree at dir except this one.
-func sweep(dir string) {
+// sweep kills every process of the cgroup tree at dir except this one. It
+// reports whether none was left.
+func sweep(dir string) bool {
 	for range 5 {
 		killed := 0
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -78,8 +79,9 @@ func sweep(dir string) {
 			log.Printf("runner: sweep: %v", err)
 		}
 		if killed == 0 {
-			return
+			return err == nil
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return false
 }

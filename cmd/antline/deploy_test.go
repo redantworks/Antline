@@ -96,3 +96,48 @@ func TestInstallKeepsSecretsOutOfArguments(t *testing.T) {
 		t.Errorf("secret in program arguments: %s %v", logged, err)
 	}
 }
+
+// Only the installer may write installed CLIs, and only the API may reach it.
+func TestDeployIsolatesTheInstaller(t *testing.T) {
+	tmpfiles := deployFile(t, "tmpfiles.d/antline.conf")
+	for _, want := range []string{
+		`d /run/antline/install\s+0750 root antline `,
+		`d /opt/antline/cli\s+0755 antline-installer antline-installer `,
+		`d /opt/antline/cli/bin\s+0755 antline-installer antline-installer `,
+	} {
+		if !regexp.MustCompile(`(?m)^` + want).MatchString(tmpfiles) {
+			t.Errorf("tmpfiles lacks %s", want)
+		}
+	}
+	socket := deployFile(t, "systemd/antline-installer.socket")
+	for _, want := range []string{"ListenStream=/run/antline/install/installer.sock", "SocketUser=root", "SocketGroup=antline", "SocketMode=0660"} {
+		if !strings.Contains(socket, want+"\n") {
+			t.Errorf("installer socket lacks %s", want)
+		}
+	}
+	unit := deployFile(t, "systemd/antline-installer.service")
+	for _, want := range []string{
+		"User=antline-installer", "Group=antline-installer", "NoNewPrivileges=yes", "ProtectSystem=strict",
+		"ReadWritePaths=/opt/antline/cli", "EnvironmentFile=/etc/antline/runner-install.env",
+		"SystemCallFilter=@system-service",
+	} {
+		if !strings.Contains(unit, want+"\n") {
+			t.Errorf("installer unit lacks %s", want)
+		}
+	}
+	for _, other := range []string{"api", "worker", "runner-agent", "runner-verify"} {
+		if strings.Contains(deployFile(t, "systemd/antline-"+other+".service"), "/opt/antline") {
+			t.Errorf("%s may write the CLI directory", other)
+		}
+	}
+	env := deployFile(t, "env/runner-install.env.example")
+	if regexp.MustCompile(`(?m)^(DATABASE_URL|ANTLINE_MASTER_KEY|JWT_SECRET|OIDC_|ANTLINE_ALLOW_INSECURE)`).MatchString(env) {
+		t.Error("installer environment holds secrets or turns isolation off")
+	}
+	// The installer writes it, the unit allows it, the agent runner searches it.
+	for _, name := range []string{"env/runner-install.env.example", "env/runner-agent.env.example"} {
+		if !strings.Contains(deployFile(t, name), "\nANTLINE_CLI_DIR=/opt/antline/cli\n") {
+			t.Errorf("%s does not set ANTLINE_CLI_DIR to the unit's ReadWritePaths", name)
+		}
+	}
+}

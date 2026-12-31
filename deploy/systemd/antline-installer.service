@@ -1,0 +1,58 @@
+[Unit]
+Description=Antline CLI installer (installs the pinned agent CLIs)
+After=network-online.target antline-installer.socket
+Requires=antline-installer.socket
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# A user of its own, which alone owns the CLI directory: agent and verify jobs
+# cannot change the programs it installs, and it can reach neither the
+# credentials nor the database.
+User=antline-installer
+Group=antline-installer
+# Installed programs are readable and runnable by the runners.
+UMask=0022
+EnvironmentFile=/etc/antline/runner-install.env
+ExecStart=/usr/local/bin/antline runner --role=install
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=30
+
+MemoryMax=1G
+CPUQuota=100%
+TasksMax=128
+
+# Hardening. It runs no other program; it only downloads over HTTPS and writes
+# the CLI directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Must be ANTLINE_CLI_DIR: see runner-install.env.
+ReadWritePaths=/opt/antline/cli
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -13,7 +13,7 @@ import (
 func runRunner(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("runner", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // the returned error is logged once
-	role := flags.String("role", "", "agent or verify")
+	role := flags.String("role", "", "agent, verify or install")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
 		return errUsage
 	}

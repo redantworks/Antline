@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-var errUsage = errors.New("usage: antline api | worker | runner --role=agent|verify")
+var errUsage = errors.New("usage: antline api | worker | runner --role=agent|verify|install")
 
 func main() {
 	time.Local = time.UTC // all timestamps are UTC

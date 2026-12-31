@@ -70,9 +70,15 @@ func (h *AppHandler) Routes(r chi.Router) {
 
 	r.Get("/clis", h.clis)
 	r.Post("/clis/scan", h.scan)
+	r.Get("/clis/installs", h.installs)
+	r.Post("/clis/{name}/install", h.installCLI)
 	r.Patch("/clis/{name}", h.setCLIPath)
 	r.Post("/clis/{name}/login", h.login)
 	r.Post("/clis/{name}/logout", h.logout)
+	r.Post("/clis/{name}/oauth", h.startOAuth)
+	r.Get("/clis/{name}/oauth/{id}", h.oauthStatus)
+	r.Post("/clis/{name}/oauth/{id}/input", h.oauthInput)
+	r.Delete("/clis/{name}/oauth/{id}", h.cancelOAuth)
 	r.Post("/clis/{name}/test", h.testCLI)
 
 	r.Get("/settings", h.settings)

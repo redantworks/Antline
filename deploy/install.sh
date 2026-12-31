@@ -15,10 +15,12 @@ readonly UNITS=(
   antline-worker.service
   antline-runner-agent.service
   antline-runner-verify.service
+  antline-installer.service
 )
 readonly SOCKETS=(
   antline-runner-agent.socket
   antline-runner-verify.socket
+  antline-installer.socket
 )
 readonly AGENT_CLIS=(claude codex opencode muse agy)
 readonly VERIFY_TOOLS=(go bun git)
@@ -46,6 +48,8 @@ install -m 0644 -o root -g root deploy/tmpfiles.d/antline.conf /etc/tmpfiles.d/a
 systemd-tmpfiles --create /etc/tmpfiles.d/antline.conf
 for dir in /run/antline/agent:750:root:antline \
            /run/antline/verify:750:root:antline \
+           /run/antline/install:750:root:antline \
+           /opt/antline/cli:755:antline-installer:antline-installer \
            /var/lib/antline:750:antline:antline \
            /var/lib/antline-agent:750:root:antline-agent \
            /var/lib/antline-agent/antline-jobs:700:antline-agent:antline-agent \
@@ -87,6 +91,7 @@ install_env() { # template dest mode
 install_env deploy/env/antline.env.example "$ENV_DIR/antline.env" 0600
 install_env deploy/env/runner-agent.env.example "$ENV_DIR/runner-agent.env" 0644
 install_env deploy/env/runner-verify.env.example "$ENV_DIR/runner-verify.env" 0644
+install_env deploy/env/runner-install.env.example "$ENV_DIR/runner-install.env" 0644
 fill_secret "$ENV_DIR/antline.env" ANTLINE_MASTER_KEY
 fill_secret "$ENV_DIR/antline.env" JWT_SECRET
 if grep -q "CHANGE_ME\|^ALLOWED_EMAILS=\$" "$ENV_DIR/antline.env"; then
@@ -116,16 +121,18 @@ check_tools() { # account path tool...
 
 echo "==> tools"
 check_tools antline /usr/local/bin:/usr/bin:/bin git
-check_tools antline-agent "$(env_value "$ENV_DIR/runner-agent.env" PATH)" "${AGENT_CLIS[@]}"
+# The agent runner also searches the directory CLIs are installed to from the web.
+check_tools antline-agent "$(env_value "$ENV_DIR/runner-agent.env" PATH):/opt/antline/cli/bin" "${AGENT_CLIS[@]}"
 check_tools antline-verify "$(env_value "$ENV_DIR/runner-verify.env" PATH)" "${VERIFY_TOOLS[@]}"
 
 cat <<MSG
 
 Installed. Nothing has been started. Next:
   1. Edit $ENV_DIR/antline.env (database, OIDC, ALLOWED_EMAILS, URLs).
-  2. Install the agent CLIs and the verify toolchains root-owned, in /usr/local or
-     /opt/antline/{agent,verify}/bin (see the warnings above). Check PATH in
+  2. Install the verify toolchains root-owned, in /usr/local or
+     /opt/antline/verify/bin (see the warnings above). Agent CLIs can be installed
+     from the CLIs page, or root-owned in /opt/antline/agent/bin. Check PATH in
      $ENV_DIR/runner-*.env if they were kept from an older install.
-  3. Start: systemctl start antline-runner-agent.socket antline-runner-verify.socket antline-runner-agent antline-runner-verify antline-worker antline-api
+  3. Start: systemctl start antline-runner-agent.socket antline-runner-verify.socket antline-installer.socket antline-runner-agent antline-runner-verify antline-installer antline-worker antline-api
   4. Logs: journalctl -u antline-api -f
 MSG

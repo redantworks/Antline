@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	roleAgent  = "agent"
-	roleVerify = "verify"
+	roleAgent   = "agent"
+	roleVerify  = "verify"
+	roleInstall = "install"
 
 	maxJSON     = 8 << 20
 	maxBundle   = 2 << 30
@@ -64,39 +65,78 @@ type server struct {
 
 	busy   sync.Mutex // held while sweeping, so that nothing starts meanwhile
 	active int
+	// Jobs and sign-ins exclude each other; both are guarded by busy.
+	jobCount, signIns int
+
+	checks sync.RWMutex // held for reading while a CLI status check runs
 
 	mu      sync.Mutex
 	running map[string]running
-	paths   map[domain.CLIName]string // manual CLI paths last seen, for login
+	paths   map[domain.CLIName]string        // manual CLI paths last seen, for login
+	logins  map[domain.CLIName]*loginSession // the latest OAuth login of each CLI
+
+	ctx                 context.Context // ends OAuth logins with the server
+	cliDir              string          // where the installer puts CLIs
+	allowUnisolated     bool            // installer only
+	installer           *installer      // install role only
+	loginTTL, loginIdle time.Duration
 }
 
 func newServer(c ServerConfig) *server {
-	return &server{
+	s := &server{
+		cliDir: c.CLIDir, allowUnisolated: c.AllowUnisolatedInstall,
 		role: c.Role, home: c.HomeDir,
 		// Per role: in development both runners may share a home.
 		jobs:       filepath.Join(c.HomeDir, "antline-jobs", c.Role),
 		newAdapter: agentcli.New,
 		running:    map[string]running{}, paths: map[domain.CLIName]string{},
+		logins: map[domain.CLIName]*loginSession{}, ctx: context.Background(),
+		loginTTL: oauthLimit, loginIdle: oauthIdle,
 	}
+	if c.Role == roleInstall {
+		s.installer = newInstaller(c.CLIDir)
+	}
+	return s
 }
 
 // Serve listens on the unix socket until ctx ends, then kills all jobs.
 func Serve(ctx context.Context, c ServerConfig) error {
-	if c.Role != roleAgent && c.Role != roleVerify {
+	if c.Role != roleAgent && c.Role != roleVerify && c.Role != roleInstall {
 		return fmt.Errorf("%w: runner role %q", domain.ErrInvalidInput, c.Role)
 	}
 	return newServer(c).serve(ctx, c.SocketPath)
 }
 
 func (s *server) serve(ctx context.Context, socket string) error {
+	// Before isolation, which drops the directory if jobs could write it.
+	if s.role == roleAgent && s.cliDir != "" {
+		path := os.Getenv("PATH") + string(os.PathListSeparator) + filepath.Join(s.cliDir, "bin")
+		if err := os.Setenv("PATH", path); err != nil {
+			return fmt.Errorf("runner: %w", err)
+		}
+	}
 	ln, err := s.listener(ctx, socket)
 	if err != nil {
 		return fmt.Errorf("runner: %w: %w", domain.ErrUnavailable, err)
 	}
-	// Job directories left by a crash are removed once the socket is ours.
-	if err := workspace.RemoveAll(s.jobs); err != nil {
-		return errors.Join(fmt.Errorf("runner: clear jobs: %w", err), ln.Close())
+	if s.installer != nil {
+		err = s.installer.prepare(s.isolated)
+	} else {
+		// Job directories left by a crash are removed once the socket is ours.
+		err = workspace.RemoveAll(s.jobs)
 	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("runner: prepare: %w", err), ln.Close())
+	}
+	logins, stopLogins := context.WithCancel(ctx)
+	defer func() {
+		stopLogins()
+		s.waitLogins()
+		if s.installer != nil {
+			s.installer.wg.Wait()
+		}
+	}()
+	s.ctx = logins
 	srv := &http.Server{
 		Handler:           s.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -124,6 +164,9 @@ func (s *server) listener(ctx context.Context, socket string) (net.Listener, err
 		return nil, err
 	}
 	if ln == nil {
+		if s.role == roleInstall && !s.allowUnisolated {
+			return nil, errors.New("refusing to install without isolation: the jobs could change the programs. Use the systemd units, or set ANTLINE_ALLOW_INSECURE_INSTALL=1 for development")
+		}
 		log.Print("warning: runner isolation is off: jobs can reach the runner socket and credentials (development only)")
 		return listen(ctx, socket)
 	}
@@ -167,31 +210,87 @@ func listen(ctx context.Context, socket string) (net.Listener, error) {
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
+	if s.role == roleInstall {
+		mux.HandleFunc("GET /installs", s.getInstalls)
+		mux.HandleFunc("POST /installs/{name}", s.postInstall)
+		return mux
+	}
 	mux.HandleFunc("POST /jobs", s.postJob)
 	mux.HandleFunc("DELETE /jobs/{id}", s.deleteJob)
 	if s.role == roleAgent {
 		mux.HandleFunc("GET /clis", s.getCLIs)
 		mux.HandleFunc("POST /clis/{name}/login", s.login)
 		mux.HandleFunc("POST /clis/{name}/logout", s.logout)
+		mux.HandleFunc("POST /clis/{name}/oauth", s.startOAuth)
+		mux.HandleFunc("GET /clis/{name}/oauth/{id}", s.getOAuth)
+		mux.HandleFunc("POST /clis/{name}/oauth/{id}/input", s.inputOAuth)
+		mux.HandleFunc("DELETE /clis/{name}/oauth/{id}", s.cancelOAuth)
 	}
 	return s.tracked(mux)
 }
 
-// tracked sweeps leftover processes once no request is being served.
+// tracked sweeps leftover processes once no request is being served and no
+// OAuth login is running.
 func (s *server) tracked(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.busy.Lock()
-		s.active++
-		s.busy.Unlock()
-		defer func() {
-			s.busy.Lock()
-			defer s.busy.Unlock()
-			if s.active--; s.active == 0 && s.cgroup != "" {
-				sweep(s.cgroup)
-			}
-		}()
+		defer s.enter()()
 		h.ServeHTTP(w, r)
 	})
+}
+
+// enter marks work in progress until the returned function is called.
+func (s *server) enter() (leave func()) {
+	s.busy.Lock()
+	s.active++
+	s.busy.Unlock()
+	return func() {
+		s.busy.Lock()
+		defer s.busy.Unlock()
+		if s.active--; s.active == 0 && s.cgroup != "" {
+			sweep(s.cgroup)
+		}
+	}
+}
+
+// startJob admits a job unless a sign-in is in progress.
+func (s *server) startJob() (done func(), err error) {
+	s.busy.Lock()
+	defer s.busy.Unlock()
+	if s.signIns > 0 {
+		return nil, ErrBusy
+	}
+	s.jobCount++
+	return func() {
+		s.busy.Lock()
+		defer s.busy.Unlock()
+		s.jobCount--
+	}, nil
+}
+
+// startSignIn admits a sign-in unless a job runs. first: no other sign-in is in
+// progress, so every other process left in the service is a stray.
+func (s *server) startSignIn() (done func(), first bool, err error) {
+	s.busy.Lock()
+	defer s.busy.Unlock()
+	if s.jobCount > 0 {
+		return nil, false, ErrBusy
+	}
+	s.signIns++
+	return func() {
+		s.busy.Lock()
+		defer s.busy.Unlock()
+		s.signIns--
+	}, s.signIns == 1, nil
+}
+
+// sweepStrays kills what jobs left behind, once no status check is running.
+func (s *server) sweepStrays() error {
+	s.checks.Lock()
+	defer s.checks.Unlock()
+	if s.cgroup != "" && !sweep(s.cgroup) {
+		return fmt.Errorf("processes of earlier jobs are still running: %w", domain.ErrUnavailable)
+	}
+	return nil
 }
 
 type errorBody struct {
@@ -213,6 +312,7 @@ var statusOf = map[error]int{
 	domain.ErrNotFound:     http.StatusNotFound,
 	domain.ErrConflict:     http.StatusConflict,
 	domain.ErrUnavailable:  http.StatusServiceUnavailable,
+	ErrBusy:                http.StatusLocked,
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -261,6 +361,8 @@ func (s *server) getCLIs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) detect(ctx context.Context, name domain.CLIName, path string) CLIInfo {
+	s.checks.RLock()
+	defer s.checks.RUnlock()
 	ctx, cancel := context.WithTimeout(ctx, checkLimit)
 	defer cancel()
 	info := CLIInfo{Name: name, Status: domain.CLIStateError, Models: []string{}}
@@ -317,6 +419,9 @@ func (s *server) withCLI(r *http.Request, do func(ctx context.Context, a agentcl
 	s.mu.Unlock()
 	s.manage.Lock()
 	defer s.manage.Unlock()
+	if s.loggingIn(name) {
+		return fmt.Errorf("%s: a login is in progress: %w", name, domain.ErrConflict)
+	}
 	home, remove, err := s.tempHome()
 	if err != nil {
 		return err
@@ -489,7 +594,18 @@ func (s *server) postJob(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.stream(ctx, cancel, w, req, up)
+	// The server notices a caller that hangs up only once the body is read to
+	// its end, which is past the closing boundary.
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		fail(w, invalid("multipart body: %v", err))
+		return
+	}
+	done, err := s.startJob()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.stream(ctx, cancel, w, req, up, done)
 }
 
 func (s *server) receive(parts *multipart.Reader, up *upload) error {
@@ -528,7 +644,7 @@ func (s *server) receive(parts *multipart.Reader, up *upload) error {
 }
 
 // stream runs the job and answers with NDJSON, the result last.
-func (s *server) stream(ctx context.Context, cancel context.CancelCauseFunc, w http.ResponseWriter, req JobRequest, up upload) {
+func (s *server) stream(ctx context.Context, cancel context.CancelCauseFunc, w http.ResponseWriter, req JobRequest, up upload, done func()) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	rc := http.NewResponseController(w)
 	enc := json.NewEncoder(w)
@@ -545,7 +661,10 @@ func (s *server) stream(ctx context.Context, cancel context.CancelCauseFunc, w h
 			cancel(fmt.Errorf("client is gone: %w", err))
 		}
 	}
-	res := s.execute(ctx, req, up, func(e domain.Event) { send(StreamLine{Event: &e}) })
+	res := func() JobResult {
+		defer done() // before the result: the caller may sign in next
+		return s.execute(ctx, req, up, func(e domain.Event) { send(StreamLine{Event: &e}) })
+	}()
 	send(StreamLine{Result: &res})
 }
 

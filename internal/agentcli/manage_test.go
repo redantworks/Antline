@@ -122,7 +122,7 @@ func TestModels(t *testing.T) {
 		body string
 		want []string
 	}{
-		{domain.CLIClaude, "exit 1", nil},
+		{domain.CLIClaude, "exit 1", []string{"best", "fable", "opus", "sonnet", "haiku", "opusplan"}},
 		{domain.CLICodex, `echo '{"models":[{"slug":"a","visibility":"list"},{"slug":"b","visibility":"hide"}]}'`, []string{"a"}},
 		{domain.CLIOpenCode, `printf 'opencode/a\n\nsome warning here\nx/b\n'`, []string{"opencode/a", "x/b"}},
 		{domain.CLIMuse, `echo 'muse: a warning' >&2; printf 'muse-a\nmuse-b\n'`, []string{"muse-a", "muse-b"}},

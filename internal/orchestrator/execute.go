@@ -16,7 +16,13 @@ import (
 	"github.com/redantworks/antline/internal/workspace"
 )
 
-var errJobCanceled = errors.New("job was canceled")
+var (
+	errJobCanceled = errors.New("job was canceled")
+	// errNotStarted: the worker stopped while the runner was refusing the job.
+	errNotStarted = errors.New("the job did not start")
+
+	busyWait = 10 * time.Second // between tries while a CLI sign-in runs
+)
 
 // job is one claimed task while it executes.
 type job struct {
@@ -153,6 +159,11 @@ func (s *service) finish(ctx context.Context, j *job, state domain.TaskState, fn
 
 // abort fails the task and stops the card with the cause.
 func (s *service) abort(ctx context.Context, j *job, cause error) error {
+	if errors.Is(cause, errNotStarted) {
+		j.run.State = domain.RunStateCanceled
+		j.task.Attempt-- // nothing was tried
+		return s.finish(ctx, j, domain.TaskStateQueued, nil)
+	}
 	state := domain.TaskStateFailed
 	reason := cause.Error()
 	if errors.Is(cause, errJobCanceled) {
@@ -241,9 +252,7 @@ func (s *service) runAgent(ctx context.Context, j *job, sha string, patch []byte
 	req.TimeoutSeconds = int(domain.AgentRunTimeout / time.Second)
 
 	var eventErr error
-	runCtx, cancel := context.WithTimeout(ctx, domain.AgentRunTimeout+writeTimeout)
-	defer cancel()
-	res, err = s.Agents.Run(runCtx, req, runner.JobFiles{Bundle: bytes.NewReader(bundle), Patch: patch},
+	res, err = s.runWhenFree(ctx, j, req, bundle, patch,
 		func(e domain.Event) {
 			e.Data = json.RawMessage(s.Redact.Bytes(e.Data))
 			// Cost is saved as it is reported, so budgets see running work.
@@ -277,6 +286,43 @@ func (s *service) runAgent(ctx context.Context, j *job, sha string, patch []byte
 		err = fmt.Errorf("the agent exited with code %d", res.ExitCode)
 	}
 	return res, errors.Join(err, eventErr)
+}
+
+// runWhenFree runs the job, first waiting out a CLI sign-in: the runner admits
+// no job meanwhile, and that is not the task's failure.
+func (s *service) runWhenFree(ctx context.Context, j *job, req runner.JobRequest, bundle, patch []byte,
+	onEvent func(domain.Event),
+) (runner.JobResult, error) {
+	for waited := false; ; waited = true {
+		runCtx, cancel := context.WithTimeout(ctx, domain.AgentRunTimeout+writeTimeout)
+		res, err := s.Agents.Run(runCtx, req, runner.JobFiles{Bundle: bytes.NewReader(bundle), Patch: patch}, onEvent)
+		cancel()
+		if waited && err != nil && ctx.Err() != nil {
+			return res, errNotStarted
+		}
+		if !errors.Is(err, runner.ErrBusy) {
+			return res, err
+		}
+		if !waited {
+			data, err := json.Marshal(domain.MessageData{Text: "Waiting for a CLI sign-in to finish."})
+			if err != nil {
+				return res, err
+			}
+			onEvent(domain.Event{Type: domain.EventTypeRaw, At: s.Now(), Data: data})
+		}
+		select {
+		case <-ctx.Done():
+			return res, errNotStarted
+		case <-time.After(busyWait):
+		}
+		stop, err := s.canceled(ctx, j.task)
+		if err != nil {
+			return res, err
+		}
+		if stop {
+			return res, errJobCanceled
+		}
+	}
 }
 
 func output(res runner.JobResult) []byte {

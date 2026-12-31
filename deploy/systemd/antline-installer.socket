@@ -1,0 +1,15 @@
+[Unit]
+Description=Antline CLI installer socket
+
+[Socket]
+ListenStream=/run/antline/install/installer.sock
+# Root-owned, like the runner sockets: only the API (group antline) connects.
+# Agent and verify jobs are not in that group.
+SocketUser=root
+SocketGroup=antline
+SocketMode=0660
+DirectoryMode=0750
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,15 +21,19 @@ import (
 )
 
 const (
-	scanTimeout  = time.Minute
-	loginTimeout = time.Minute
-	testTimeout  = 90 * time.Second // below the server's write deadline
-	testMaxSteps = 5
-	maxSecret    = 64 << 10
-	maxOutput    = 4000
+	scanTimeout   = time.Minute
+	loginTimeout  = time.Minute
+	testTimeout   = 90 * time.Second // below the server's write deadline
+	testMaxSteps  = 5
+	maxSecret     = 64 << 10
+	maxLoginInput = 4 << 10
+	maxOutput     = 4000
 )
 
-var providerName = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
+var (
+	providerName = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
+	loginID      = regexp.MustCompile(`^[A-Z2-7]{26}$`) // crypto/rand.Text
+)
 
 type CLI struct {
 	Name       domain.CLIName  `json:"name"`
@@ -193,6 +198,9 @@ func (a *App) Login(ctx context.Context, userID uint, name domain.CLIName, c age
 	lctx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 	if err := a.Agents.Login(lctx, name, c); err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			return CLI{}, oauthError(name, err, c.Secret)
+		}
 		return CLI{}, runnerError("login", name, err, c.Secret)
 	}
 	a.audit(ctx, domain.AuditLog{UserID: userID, Action: "cli.login", Target: string(name), Detail: c.Method})
@@ -206,10 +214,91 @@ func (a *App) Logout(ctx context.Context, userID uint, name domain.CLIName) (CLI
 	lctx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 	if err := a.Agents.Logout(lctx, name); err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			return CLI{}, oauthError(name, err, "")
+		}
 		return CLI{}, runnerError("logout", name, err, "")
 	}
 	a.audit(ctx, domain.AuditLog{UserID: userID, Action: "cli.logout", Target: string(name)})
 	return a.rescan(ctx, name)
+}
+
+// StartOAuth begins the CLI's own OAuth login on the runner. The caller polls
+// OAuthStatus with the returned ID, which only they receive.
+func (a *App) StartOAuth(ctx context.Context, userID uint, name domain.CLIName, provider string) (runner.LoginSession, error) {
+	if _, err := a.storedCLI(ctx, name); err != nil {
+		return runner.LoginSession{}, err
+	}
+	if !providerName.MatchString(provider) {
+		return runner.LoginSession{}, invalid("invalid provider")
+	}
+	v, err := a.Agents.StartLogin(ctx, name, provider)
+	if err != nil {
+		return runner.LoginSession{}, oauthError(name, err, "")
+	}
+	// Recorded at the start: the login may finish with nobody watching.
+	a.audit(ctx, domain.AuditLog{UserID: userID, Action: "cli.login", Target: string(name),
+		Detail: strings.TrimSpace("oauth started " + provider)})
+	return v, nil
+}
+
+func (a *App) OAuthStatus(ctx context.Context, name domain.CLIName, id string) (runner.LoginSession, error) {
+	if err := checkLogin(name, id); err != nil {
+		return runner.LoginSession{}, err
+	}
+	v, err := a.Agents.LoginStatus(ctx, name, id)
+	if err != nil {
+		return runner.LoginSession{}, oauthError(name, err, "")
+	}
+	return v, nil
+}
+
+// OAuthInput hands the CLI the code the user's browser showed.
+func (a *App) OAuthInput(ctx context.Context, name domain.CLIName, id, input string) error {
+	if err := checkLogin(name, id); err != nil {
+		return err
+	}
+	if input == "" || len(input) > maxLoginInput {
+		return invalid("the code is required (at most 4 KiB)")
+	}
+	if err := a.Agents.LoginInput(ctx, name, id, input); err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			return &PublicError{Kind: domain.ErrConflict, Msg: "the CLI is not waiting for a code"}
+		}
+		return oauthError(name, err, input)
+	}
+	return nil
+}
+
+func (a *App) CancelOAuth(ctx context.Context, name domain.CLIName, id string) error {
+	if err := checkLogin(name, id); err != nil {
+		return err
+	}
+	if err := a.Agents.CancelLogin(ctx, name, id); err != nil {
+		return oauthError(name, err, "")
+	}
+	return nil
+}
+
+func checkLogin(name domain.CLIName, id string) error {
+	if !slices.Contains(agentcli.Names, name) || !loginID.MatchString(id) {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+// oauthError is runnerError for the OAuth endpoints, which also answer "busy"
+// and "gone".
+func oauthError(name domain.CLIName, err error, input string) error {
+	switch {
+	case errors.Is(err, runner.ErrBusy):
+		return &PublicError{Kind: domain.ErrConflict, Msg: "agent jobs are running: sign in when they have finished"}
+	case errors.Is(err, domain.ErrConflict):
+		return &PublicError{Kind: domain.ErrConflict, Msg: "a login for this CLI is already in progress"}
+	case errors.Is(err, domain.ErrNotFound):
+		return domain.ErrNotFound
+	}
+	return runnerError("login", name, err, input)
 }
 
 // Test runs a tiny read-only prompt in an empty directory.
@@ -218,7 +307,7 @@ func (a *App) Test(ctx context.Context, userID uint, name domain.CLIName, model 
 	if err != nil {
 		return TestResult{}, err
 	}
-	if err := a.checkModel(ctx, name, model); err != nil {
+	if err := checkModel(model); err != nil {
 		return TestResult{}, err
 	}
 	if !name.HasReadOnly() {
@@ -233,6 +322,9 @@ func (a *App) Test(ctx context.Context, userID uint, name domain.CLIName, model 
 		MaxSteps: testMaxSteps, TimeoutSeconds: int(testTimeout.Seconds()),
 	}, runner.JobFiles{}, func(domain.Event) {})
 	if err != nil {
+		if errors.Is(err, runner.ErrBusy) {
+			return TestResult{}, &PublicError{Kind: domain.ErrConflict, Msg: "a CLI sign-in is in progress: test when it has finished"}
+		}
 		return TestResult{}, runnerError("test", name, err, "")
 	}
 	a.audit(ctx, domain.AuditLog{UserID: userID, Action: "cli.test", Target: string(name)})

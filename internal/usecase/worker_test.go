@@ -373,3 +373,12 @@ func TestScanRetriesUntilRunnerListens(t *testing.T) {
 		t.Fatalf("calls %d", agents.calls)
 	}
 }
+
+// A sign-in refused for a running job must not read as "already in progress".
+func TestBusyRunnerIsExplained(t *testing.T) {
+	err := oauthError(domain.CLIClaude, fmt.Errorf("runner: %w", runner.ErrBusy), "")
+	var public *PublicError
+	if !errors.As(err, &public) || public.Kind != domain.ErrConflict || !strings.Contains(public.Msg, "jobs are running") {
+		t.Errorf("%v", err)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
 	"github.com/redantworks/antline/internal/orchestrator"
+	"github.com/redantworks/antline/internal/pkg/csrf"
 	"github.com/redantworks/antline/internal/pkg/jwt"
 	"github.com/redantworks/antline/internal/pkg/secretbox"
 	"github.com/redantworks/antline/internal/repository"
@@ -106,6 +108,9 @@ type fakeRunner struct {
 	manual map[domain.CLIName]string
 	job    runner.JobRequest
 	cred   agentcli.Credential
+
+	login           runner.LoginSession
+	provider, input string
 }
 
 func (f *fakeRunner) CLIs(_ context.Context, m map[domain.CLIName]string) ([]runner.CLIInfo, error) {
@@ -176,6 +181,7 @@ type env struct {
 	gh      *fakeGitHub
 	box     *secretbox.Box
 	run     *fakeRunner
+	inst    *fakeInstaller
 	orch    *fakeOrch
 	mirrors *fakeMirrors
 	tokens  *jwt.Maker
@@ -244,10 +250,11 @@ func newEnv(t *testing.T) *env {
 				666: {{ID: 900, FullName: "evil/trap", DefaultBranch: "main"}},
 			},
 		},
-		run: &fakeRunner{}, orch: &fakeOrch{}, mirrors: &fakeMirrors{},
+		run: &fakeRunner{}, inst: &fakeInstaller{}, orch: &fakeOrch{}, mirrors: &fakeMirrors{},
 	}
 	app := &usecase.App{
 		Store: e.store, GitHub: e.gh, Agents: e.run, Orchestrator: e.orch, Mirrors: e.mirrors,
+		Installer: e.inst, InstallPoll: 5 * time.Millisecond,
 		Box: box, FrontendURL: "http://front.test/",
 	}
 	e.users = &members{emails: map[uint]string{ann: "ann@x.io", bob: "bob@x.io"}}
@@ -495,7 +502,7 @@ func TestProjectSettingsColumnsAndAgents(t *testing.T) {
 		`{}`, `{"name":"a","cli":"nope","roles":["reviewer"]}`, `{"name":"a","cli":"claude","roles":[]}`,
 		`{"name":"a","cli":"claude","roles":["boss"]}`, `{"name":"a","cli":"claude","roles":["reviewer"],"concurrency":0}`,
 		`{"name":"a","cli":"claude","roles":["reviewer"],"model":"bad model"}`,
-		`{"name":"a","cli":"codex","roles":["reviewer"],"model":"other"}`,
+		`{"name":"a","cli":"codex","roles":["reviewer"],"model":"-other"}`,
 		`{"name":"a","cli":"claude","roles":["reviewer"],"instructions":"` + strings.Repeat("x", 8001) + `"}`,
 	} {
 		e.ok(400, ann, "POST", agents, bad)
@@ -509,6 +516,9 @@ func TestProjectSettingsColumnsAndAgents(t *testing.T) {
 	must(t, err)
 	a := fmt.Sprintf("/agents/%d", list[0].ID)
 	contains(t, e.ok(200, ann, "PATCH", a, `{"name":"Rev","concurrency":2}`), `"name":"Rev"`, `"concurrency":2`)
+	// A name the detected list lacks is left for the CLI to judge.
+	contains(t, e.ok(200, ann, "PATCH", a, `{"cli":"codex","model":"unlisted-model"}`), `"model":"unlisted-model"`)
+	e.ok(200, ann, "PATCH", a, `{"cli":"claude","model":""}`)
 	contains(t, e.ok(200, ann, "GET", agents, ""), `"name":"F"`, `"instructions":"be brief"`)
 
 	contains(t, e.ok(200, ann, "PATCH", p, `{"auto_approval":true,"auto_approval_external":true,"daily_task_limit":3,"daily_budget_usd":1.5,"paused":true,"verify_commands":["make"],"auto_process_from":"everyone"}`),
@@ -985,4 +995,170 @@ func TestBoardEventStream(t *testing.T) {
 	close(e.done) // shutdown ends the streams
 	_, err := io.ReadAll(res.Body)
 	must(t, err)
+}
+
+func (f *fakeRunner) StartLogin(_ context.Context, _ domain.CLIName, provider string) (runner.LoginSession, error) {
+	f.provider = provider
+	return f.login, f.err
+}
+
+func (f *fakeRunner) LoginStatus(context.Context, domain.CLIName, string) (runner.LoginSession, error) {
+	return f.login, f.err
+}
+
+func (f *fakeRunner) LoginInput(_ context.Context, _ domain.CLIName, _, input string) error {
+	f.input = input
+	return f.err
+}
+
+func (f *fakeRunner) CancelLogin(context.Context, domain.CLIName, string) error { return f.err }
+
+func TestCLIOAuth(t *testing.T) {
+	e := newEnv(t)
+	const id = "ABCDEFGHIJKLMNOPQRSTUVWXY2"
+	session := "/clis/claude/oauth/" + id
+	e.run.login = runner.LoginSession{ID: id, State: runner.LoginWaiting, URL: "https://claude.ai/x", NeedsInput: true}
+
+	// The same rules as the other logins: signed in, and CSRF on writes.
+	writes := []struct{ method, path, body string }{
+		{"POST", "/clis/claude/oauth", `{}`},
+		{"POST", session + "/input", `{"input":"c0de#st"}`},
+		{"DELETE", session, ""},
+	}
+	for _, w := range writes {
+		e.ok(401, 0, w.method, w.path, w.body)
+		rec := httptest.NewRecorder()
+		req := e.request(ann, w.method, w.path, w.body)
+		req.Header.Del(csrf.HeaderName)
+		e.h.ServeHTTP(rec, req)
+		if rec.Code != 403 {
+			t.Errorf("%s %s without CSRF = %d", w.method, w.path, rec.Code)
+		}
+	}
+	e.ok(401, 0, "GET", session, "")
+	if e.run.input != "" {
+		t.Fatal("refused request reached the runner")
+	}
+
+	contains(t, e.ok(200, ann, "POST", "/clis/claude/oauth", `{}`), `"state":"waiting"`, `"url":"https://claude.ai/x"`, `"needs_input":true`)
+	e.ok(200, ann, "POST", "/clis/opencode/oauth", `{"provider":"openai"}`)
+	if e.run.provider != "openai" {
+		t.Fatalf("provider = %q", e.run.provider)
+	}
+	rec := e.do(ann, "GET", session, "")
+	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status: %d %v", rec.Code, rec.Header())
+	}
+	e.ok(204, ann, "POST", session+"/input", `{"input":"c0de#st"}`)
+	e.ok(204, ann, "DELETE", session, "")
+	activity := e.ok(200, ann, "GET", "/activity", "")
+	contains(t, activity, `"detail":"oauth started openai"`)
+	if e.run.input != "c0de#st" || strings.Contains(activity, "c0de") {
+		t.Fatalf("input = %q, activity %s", e.run.input, activity)
+	}
+
+	e.ok(404, ann, "POST", "/clis/nope/oauth", `{}`)
+	e.ok(400, ann, "POST", "/clis/claude/oauth", `{"provider":"a b"}`)
+	e.ok(400, ann, "POST", session+"/input", `{"input":""}`)
+	e.ok(404, ann, "GET", "/clis/claude/oauth/short", "")
+
+	for err, status := range map[error]int{domain.ErrConflict: 409, domain.ErrNotFound: 404, domain.ErrInvalidInput: 400, domain.ErrUnavailable: 503} {
+		e.run.err = fmt.Errorf("socket /run/x c0de#st: %w", err)
+		for _, w := range writes {
+			rec := e.do(ann, w.method, w.path, w.body)
+			if rec.Code != status || strings.Contains(rec.Body.String(), "socket") || strings.Contains(rec.Body.String(), "c0de") {
+				t.Errorf("%v %s %s: %d %s", err, w.method, w.path, rec.Code, rec.Body)
+			}
+		}
+	}
+}
+
+// fakeInstaller finishes an install when finish is called.
+type fakeInstaller struct {
+	mu    sync.Mutex
+	err   error
+	state runner.InstallState
+	fault string
+	calls []domain.CLIName
+}
+
+func (f *fakeInstaller) info(name domain.CLIName) runner.Install {
+	return runner.Install{Name: name, Version: "1.2.3", Download: "https://vendor.example/" + string(name),
+		Supported: true, State: f.state, Error: f.fault, Log: []string{}}
+}
+
+func (f *fakeInstaller) Installs(context.Context) (runner.Installs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return runner.Installs{Isolated: true, CLIs: []runner.Install{f.info(domain.CLIClaude)}}, f.err
+}
+
+func (f *fakeInstaller) Install(_ context.Context, name domain.CLIName) (runner.Install, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return runner.Install{}, f.err
+	}
+	f.calls, f.state = append(f.calls, name), runner.InstallRunning
+	return f.info(name), nil
+}
+
+func (f *fakeInstaller) set(state runner.InstallState, fault string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.state, f.fault, f.err = state, fault, err
+}
+
+func TestCLIInstall(t *testing.T) {
+	e := newEnv(t)
+	contains(t, e.ok(200, ann, "GET", "/clis/installs", ""), `"available":true`, `"isolated":true`, `"version":"1.2.3"`)
+	e.ok(401, 0, "GET", "/clis/installs", "")
+
+	const path = "/clis/claude/install"
+	req := e.request(ann, "POST", path, `{}`)
+	req.Header.Del("X-CSRF-Token")
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Code != 403 {
+		t.Errorf("without CSRF = %d", rec.Code)
+	}
+	e.ok(401, 0, "POST", path, `{}`)
+	// Nothing but the name in the path reaches the installer.
+	for _, body := range []string{`{"url":"https://evil.example/x"}`, `{"version":"9"}`, `{"args":["-x"]}`} {
+		e.ok(400, ann, "POST", path, body)
+	}
+	e.ok(404, ann, "POST", "/clis/nope/install", `{}`)
+	if len(e.inst.calls) != 0 {
+		t.Fatalf("refused request reached the installer: %v", e.inst.calls)
+	}
+
+	await := func(want ...string) {
+		t.Helper()
+		var activity string
+		for range 200 {
+			activity = e.ok(200, ann, "GET", "/activity", "")
+			if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(activity, w) }) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("activity lacks %v: %s", want, activity)
+	}
+	contains(t, e.ok(200, ann, "POST", path, `{}`), `"state":"running"`)
+	await(`"action":"cli.install"`, `"detail":"1.2.3 from https://vendor.example/claude"`)
+	e.inst.set(runner.InstallDone, "", nil)
+	await(`"action":"cli.install_done"`)
+	e.ok(200, ann, "POST", path, `{}`)
+	e.inst.set(runner.InstallFailed, "checksum mismatch", nil)
+	await(`"action":"cli.install_failed"`, `"detail":"checksum mismatch"`)
+
+	for err, status := range map[error]int{domain.ErrConflict: 409, domain.ErrNotFound: 404, domain.ErrInvalidInput: 400, domain.ErrUnavailable: 503} {
+		e.inst.set(runner.InstallIdle, "", fmt.Errorf("socket /run/x: %w", err))
+		rec := e.do(ann, "POST", path, `{}`)
+		if rec.Code != status || strings.Contains(rec.Body.String(), "socket") {
+			t.Errorf("%v: %d %s", err, rec.Code, rec.Body)
+		}
+	}
+	e.inst.set(runner.InstallIdle, "", fmt.Errorf("installer: %w", domain.ErrUnavailable))
+	contains(t, e.ok(200, ann, "GET", "/clis/installs", ""), `"available":false`, `"clis":[]`)
 }

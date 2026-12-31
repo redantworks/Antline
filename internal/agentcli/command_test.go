@@ -30,8 +30,8 @@ func TestCommandIsolationAndModes(t *testing.T) {
 		env   []string // besides HOME, PATH, LANG; HOME-relative values end up under the fake home
 		stdin string
 	}{
-		{domain.CLIClaude, domain.JobModeReadOnly, claudeBase + " --tools Read,Grep,Glob", nil, "do it"},
-		{domain.CLIClaude, domain.JobModeWrite, claudeBase + " --tools Read,Grep,Glob,Edit,Write,Bash --allowedTools Read,Grep,Glob,Edit,Write,Bash", nil, "do it"},
+		{domain.CLIClaude, domain.JobModeReadOnly, claudeBase + " --tools Read,Grep,Glob", []string{"DISABLE_AUTOUPDATER=1"}, "do it"},
+		{domain.CLIClaude, domain.JobModeWrite, claudeBase + " --tools Read,Grep,Glob,Edit,Write,Bash --allowedTools Read,Grep,Glob,Edit,Write,Bash", []string{"DISABLE_AUTOUPDATER=1"}, "do it"},
 		{domain.CLICodex, domain.JobModeReadOnly, codexBase + " -s read-only --disable shell_tool --disable unified_exec -C /job -", []string{"CODEX_HOME"}, "do it"},
 		{domain.CLICodex, domain.JobModeWrite, codexBase + " -s workspace-write -C /job -", []string{"CODEX_HOME"}, "do it"},
 		{domain.CLIOpenCode, domain.JobModeReadOnly, openCodeArgs, []string{"OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_CONFIG_CONTENT=" + openCodeReadOnly}, "do it"},
