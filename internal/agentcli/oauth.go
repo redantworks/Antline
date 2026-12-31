@@ -24,8 +24,7 @@ type Flow struct {
 	Supersedes []string
 }
 
-// OAuther is implemented by adapters whose CLI has such a flow. agy does not:
-// it keeps a sign-in in the desktop keyring, which the runner does not have.
+// OAuther is implemented by adapters whose CLI has such a flow.
 type OAuther interface {
 	OAuth(provider string) (Flow, error)
 }
@@ -74,6 +73,21 @@ func (m *muse) OAuth(provider string) (Flow, error) {
 		return Flow{}, err
 	}
 	return m.flow(m.environ(), []string{"auth.meta.com"}, "login")
+}
+
+// OAuth signs in with a Google account: the browser ends on a page that shows a
+// code to paste back. The stored API key is left out of the environment and
+// removed on success, since it would win over the new login.
+func (a *agy) OAuth(provider string) (Flow, error) {
+	if err := a.noProvider(provider); err != nil {
+		return Flow{}, err
+	}
+	env := a.env("AGY_CLI_DISABLE_AUTO_UPDATE=true", agyFileStorage)
+	f, err := a.flow(env, []string{"accounts.google.com"}, "login", "--no-browser")
+	f.PastePrompt = "Paste the authorization code"
+	f.Credential = agyTokenFiles
+	f.Supersedes = []string{".antline/agy_credential.json"}
+	return f, err
 }
 
 // openCodeOAuth are the providers whose OpenCode 2.5.1 method needs neither a

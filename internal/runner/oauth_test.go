@@ -159,6 +159,35 @@ func TestOAuthPasteCode(t *testing.T) {
 	h.noLeftovers(t)
 }
 
+func TestOAuthAgy(t *testing.T) {
+	// Given a stored Gemini key, when the Google sign-in succeeds, then its token
+	// file is stored and replaces the key.
+	const url = "https://accounts.google.com/o/oauth2/auth?state=xyz"
+	const token = ".gemini/antigravity-cli/antigravity-oauth-token"
+	const key = ".antline/agy_credential.json"
+	h := startOAuth(t, domain.CLIAgy, `#!/bin/sh
+printf 'Open this URL:\n  `+url+`\n\nPaste the authorization code (or full callback URL) and press enter:\n'
+read -r code
+mkdir -p "$HOME/.gemini/antigravity-cli"
+echo '{"token":{"access_token":"fake-access-000"}}' > "$HOME/`+token+`"
+`)
+	h.put(t, key, `{"method":"api_key","secret":"stored-api-key"}`)
+	id := h.startLogin(t, domain.CLIAgy)
+	if v := h.until(t, domain.CLIAgy, id, asking); v.URL != url {
+		t.Fatalf("%+v", v)
+	}
+	if err := h.c.LoginInput(context.Background(), domain.CLIAgy, id, "4/code"); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.until(t, domain.CLIAgy, id, ended); v.State != LoginDone {
+		t.Fatalf("%+v", v)
+	}
+	if !strings.Contains(h.stored(token), "fake-access-000") || h.stored(key) != "" {
+		t.Errorf("stored: %q %q", h.stored(token), h.stored(key))
+	}
+	h.noLeftovers(t)
+}
+
 func TestOAuthWrongCode(t *testing.T) {
 	h := seeded(t, claudeLogin)
 	ctx := context.Background()
@@ -332,7 +361,7 @@ func TestOAuthUnsupported(t *testing.T) {
 	h := startOAuth(t, domain.CLIAgy, "#!/bin/sh\n")
 	ctx := context.Background()
 	for name, want := range map[domain.CLIName]error{domain.CLIAgy: domain.ErrInvalidInput, "sh": domain.ErrNotFound} {
-		if _, err := h.c.StartLogin(ctx, name, ""); !errors.Is(err, want) {
+		if _, err := h.c.StartLogin(ctx, name, "openai"); !errors.Is(err, want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

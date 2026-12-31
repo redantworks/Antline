@@ -5,7 +5,7 @@ test("Given opencode, then only import is offered", () => {
   expect(loginMethods("opencode")).toEqual(["import"]);
 });
 
-test("Given agy, then only an API key is offered", () => {
+test("Given agy, then an API key is the only pasted credential", () => {
   expect(loginMethods("agy")).toEqual(["api_key"]);
 });
 
@@ -14,13 +14,13 @@ test("Given a CLI added later, then every method is offered", () => {
 });
 
 test("Given an installed CLI with a headless flow, then OAuth is offered", () => {
-  for (const name of ["claude", "codex", "muse", "opencode"]) {
+  for (const name of ["claude", "codex", "muse", "opencode", "agy"]) {
     expect(oauthLogin(name)).toHaveProperty("providers");
   }
 });
 
-test("Given agy, then the UI is told why OAuth is missing", () => {
-  expect(oauthLogin("agy")).toHaveProperty("unsupported", expect.stringContaining("keyring"));
+test("Given agy, then Google sign-in links are shown", () => {
+  expect(oauthLogin("agy")).toHaveProperty("providers.0.host", ["accounts.google.com"]);
 });
 
 test("Given a link on the provider's host, then it is shown", () => {

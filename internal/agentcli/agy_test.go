@@ -38,7 +38,7 @@ func TestAgyCommand(t *testing.T) {
 		t.Errorf("argv = %q", argv)
 	}
 	env = slices.DeleteFunc(env, func(s string) bool { return strings.HasPrefix(s, "PATH=") })
-	if !slices.Equal(env, []string{"HOME=" + f.home, "LANG=C.UTF-8", "AGY_CLI_DISABLE_AUTO_UPDATE=true"}) {
+	if !slices.Equal(env, []string{"HOME=" + f.home, "LANG=C.UTF-8", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true"}) {
 		t.Errorf("env = %q", env)
 	}
 	in, err := io.ReadAll(stdin)
@@ -46,8 +46,9 @@ func TestAgyCommand(t *testing.T) {
 		t.Errorf("stdin = %q %v", in, err)
 	}
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/bus")
-	if _, env, _, err = a.Command(Job{Mode: domain.JobModeWrite}); err != nil || !slices.Contains(env, "DBUS_SESSION_BUS_ADDRESS=unix:path=/bus") {
-		t.Errorf("keyring sign-in needs the bus: %q %v", env, err)
+	if _, env, _, err = a.Command(Job{Mode: domain.JobModeWrite}); err != nil ||
+		slices.ContainsFunc(env, func(s string) bool { return strings.HasPrefix(s, "DBUS") }) {
+		t.Errorf("the sign-in is a file, the bus is not needed: %q %v", env, err)
 	}
 }
 

@@ -73,7 +73,8 @@ func CredentialFiles(name domain.CLIName) []string {
 	case domain.CLIMuse:
 		return []string{".config/muse/auth.json"}
 	case domain.CLIAgy:
-		return []string{".antline/agy_credential.json"} // settings.json is generated
+		// settings.json is generated.
+		return append([]string{".antline/agy_credential.json"}, agyTokenFiles...)
 	}
 	return nil
 }

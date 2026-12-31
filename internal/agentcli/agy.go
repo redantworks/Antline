@@ -28,6 +28,17 @@ const agyWriteSettings = `{"toolPermission":"proceed-in-sandbox","enableTerminal
 
 var agyModel = regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)+$`)
 
+// agyFileStorage keeps a Google sign-in in a file instead of the desktop
+// keyring, which the runner does not have.
+const agyFileStorage = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true"
+
+// agyTokenFiles hold a Google sign-in. 1.6.7 reads the first one and also
+// removes the second on logout.
+var agyTokenFiles = []string{
+	".gemini/antigravity-cli/antigravity-oauth-token",
+	".gemini/antigravity-cli/antigravity-oauth-token-unified",
+}
+
 type agy struct{ base }
 
 func (a *agy) credentialFile() string {
@@ -38,7 +49,7 @@ func (a *agy) settingsFile() string {
 	return filepath.Join(a.home, ".gemini", "antigravity-cli", "settings.json")
 }
 
-// apiKey returns "" when no key is stored: agy then uses its keyring sign-in.
+// apiKey returns "" when no key is stored: agy then uses its Google sign-in.
 func (a *agy) apiKey() (string, error) {
 	var cred Credential
 	raw, err := os.ReadFile(a.credentialFile())
@@ -54,7 +65,7 @@ func (a *agy) apiKey() (string, error) {
 	return cred.Secret, nil
 }
 
-// environ passes the session bus on only for a keyring sign-in, which needs it.
+// environ points agy at the stored API key, or else at its sign-in file.
 func (a *agy) environ() ([]string, error) {
 	key, err := a.apiKey()
 	if err != nil {
@@ -68,10 +79,7 @@ func (a *agy) environ() ([]string, error) {
 		}
 		return append(env, "GEMINI_API_KEY="+key), nil
 	}
-	if bus := os.Getenv("DBUS_SESSION_BUS_ADDRESS"); bus != "" {
-		env = append(env, "DBUS_SESSION_BUS_ADDRESS="+bus)
-	}
-	return env, nil
+	return append(env, agyFileStorage), nil
 }
 
 // Check trusts a stored API key: it creates no account session to query, and
@@ -261,8 +269,7 @@ func (a *agy) setProvider(gemini bool) error {
 	return nil
 }
 
-// Login stores a Gemini API key. A Google sign-in needs a terminal and is done
-// with `agy login` by hand.
+// Login stores a Gemini API key. A Google sign-in goes through OAuth.
 func (a *agy) Login(_ context.Context, c Credential) error {
 	if c.Method != "api_key" {
 		return a.badMethod(c.Method)
@@ -287,7 +294,7 @@ func (a *agy) Login(_ context.Context, c Credential) error {
 	return nil
 }
 
-// Logout drops a stored key, or else ends the keyring sign-in.
+// Logout drops a stored key, or else ends the Google sign-in.
 func (a *agy) Logout(ctx context.Context) error {
 	// agy will not start with modelProvider set and no key, so that goes first.
 	if _, err := os.Stat(a.credentialFile()); err == nil {
@@ -313,9 +320,13 @@ func (a *agy) Logout(ctx context.Context) error {
 func (a *agy) Isolated() bool { return false }
 
 func (a *agy) Secrets() []string {
-	key, err := a.apiKey()
-	if err != nil || key == "" {
-		return nil
+	var found []string
+	// An unreadable key file is reported by Check, not here.
+	if key, err := a.apiKey(); err == nil && key != "" {
+		found = append(found, key)
 	}
-	return []string{key}
+	for _, rel := range agyTokenFiles {
+		found = append(found, secretsIn(filepath.Join(a.home, rel))...)
+	}
+	return found
 }

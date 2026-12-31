@@ -9,7 +9,7 @@ const METHODS: Record<string, Credential["method"][]> = {
   codex: ["api_key", "token"],
   muse: ["api_key"],
   opencode: ["import"],
-  agy: ["api_key"], // see OAUTH.agy
+  agy: ["api_key"],
 };
 
 export const loginMethods = (name: string): Credential["method"][] => METHODS[name] ?? ALL;
@@ -53,10 +53,11 @@ const OAUTH: Record<string, OAuth> = {
       { value: "opencode", label: "OpenCode Console", host: ["opencode.ai"], note: "Approve the code in your browser." },
     ],
   },
-  agy: {
-    unsupported:
-      "Antigravity keeps a Google sign-in in the desktop keyring, which the server's runner does not have, so it cannot be done from here. Use a Gemini API key.",
-  },
+  agy: only(
+    "Google account",
+    ["accounts.google.com"],
+    "Authorize in your browser, then paste the code it shows here.",
+  ),
 };
 
 export const oauthLogin = (name: string): OAuth =>

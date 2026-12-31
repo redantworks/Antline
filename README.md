@@ -293,7 +293,7 @@ alternative. Nothing has to be typed on the server.
 | codex | ChatGPT (`codex login --device-auth`) | enter the shown code; device code login must be enabled in ChatGPT security settings or by the workspace admin | API key or access token |
 | muse | Meta account (`muse login`) | approve the shown code | API key |
 | opencode | ChatGPT, GitHub Copilot (github.com), xAI, or OpenCode Console | enter the shown code | `opencode auth export` output |
-| agy | not available: its sign-in is kept in a desktop keyring, which the runner does not have | | Gemini API key |
+| agy | Google account (`agy login --no-browser`) | authorize, paste the code back | Gemini API key |
 
 Only flows that need no browser on the server are offered: none waits for a
 callback on `localhost`. One sign-in per CLI runs at a time; it ends after 15
@@ -320,7 +320,9 @@ for training, and turning it off later may not withdraw what was sent
 
 **Caveats (not yet proven):**
 
-- **agy**: never run by Antline. The adapter follows the official docs only.
+- **agy**: jobs have never been run; the adapter follows the official docs. The
+  sign-in was run with 1.6.7 up to a rejected code. A token refreshed during a
+  job is not written back.
 - **codex**: only the failure output has been captured. Success, tool, and
   file-change events are unverified until a logged-in run is recorded. Its
   read-only sandbox is also unverified against a model run.
