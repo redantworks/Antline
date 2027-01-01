@@ -43,6 +43,9 @@ export const project = obj({
   daily_task_limit: num,
   daily_budget_usd: num,
   paused: bool,
+  skip_issues: bool,
+  skip_features: bool,
+  skip_pulls: bool,
   team_ready: bool,
 });
 export const column = obj({ id: num, name: str, position: num, statuses: arr(status) });
@@ -79,6 +82,7 @@ const itemShape = {
   progress: nullable(obj({ done: num, total: num })),
   created_at: str,
   updated_at: str,
+  hidden: bool,
 };
 export const item = obj(itemShape);
 

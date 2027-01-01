@@ -40,10 +40,14 @@ type Project struct {
 	DailyTaskLimit       int         `json:"daily_task_limit" gorm:"not null"` // 0 = none
 	DailyBudgetUSD       float64     `json:"daily_budget_usd" gorm:"not null"` // 0 = none
 	Paused               bool        `json:"paused" gorm:"not null"`
-	PollSince            time.Time   `json:"-"`
-	PollETag             string      `json:"-" gorm:"column:poll_etag"`
-	CreatedAt            time.Time   `json:"created_at"`
-	UpdatedAt            time.Time   `json:"updated_at"`
+	// Intake switches, stored inverted so that an existing row takes everything.
+	SkipIssues   bool      `json:"skip_issues" gorm:"not null;default:false"`
+	SkipFeatures bool      `json:"skip_features" gorm:"not null;default:false"`
+	SkipPulls    bool      `json:"skip_pulls" gorm:"not null;default:false"` // not made by Antline
+	PollSince    time.Time `json:"-"`
+	PollETag     string    `json:"-" gorm:"column:poll_etag"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type BoardColumn struct {

@@ -599,3 +599,44 @@ Delivery, each under 200 changed lines:
    hover, reusing the classes from step 3.
 
 Verify: `bun run build`, `bun test`, aislop scan, and a browser check in both themes.
+
+## Proposed: per-project intake switches (awaiting approval)
+
+Three switches on the project page: Issues, Feature requests, Pull requests.
+All are on by default, which is today's behavior.
+
+Rules:
+- A feature request is an issue labeled `enhancement`, `feature` or
+  `feature request` (any case). Every other issue, unlabeled included, is an
+  Issue. The planner's classification does not move a card between switches.
+- Pull requests means pull requests not made by Antline. Antline's own pull
+  request follows the switch of its issue.
+- Off: the item is still recorded, is not processed, and its `todo` or `done`
+  card is hidden. A card already `in_progress`, `review` or `needs_human` stays
+  visible and runs to the end.
+- On again: held `todo` cards start on the next reconcile (`startHeld`), within
+  the existing "Auto-process from", concurrency and daily limits.
+
+Impact map:
+- `internal/domain/entities.go`: `Project.SkipIssues`, `SkipFeatures`,
+  `SkipPulls` (`not null default false`, so existing rows stay on), and one
+  method that says whether an item is switched off.
+- `internal/orchestrator/sink.go`: `autoAllowed` uses it.
+- `internal/orchestrator/reconcile.go`: `startHeld` must not let the
+  `reasonNoTeam` path bypass a switch.
+- `internal/usecase/project.go`: the three fields in the project patch.
+- `internal/usecase/item.go`: `Items` marks hidden cards (list and SSE);
+  `web/src/features/board/stream.ts` drops them, so an open board follows.
+- `web/src/lib/types.ts`, `web/src/features/projects/api.ts`, `ProjectPage.tsx`:
+  three switches in the Automation card, using the existing `Toggle`.
+- No `contract.go` change, no new dependency.
+
+Tests first:
+- Each switch off: the new item stays `todo` with no task, and is not listed.
+- Switch off with a card in progress: it stays listed and finishes.
+- Switch on again: the held card starts once.
+- Feature labels match in any case; an unlabeled issue follows Issues.
+- A `reasonNoTeam` card of a switched-off type does not start.
+
+Check during work: dashboard counts, and a board that is already open (the event
+stream only adds and updates cards).

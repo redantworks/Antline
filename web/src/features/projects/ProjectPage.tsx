@@ -148,6 +148,27 @@ function ProjectSettings(props: {
                 disabled={action.busy}
                 onChange={(paused) => patch({ paused })}
               />
+              <Toggle
+                label="Issues"
+                hint="Process issues that are not labeled as a feature request."
+                checked={!project.skip_issues}
+                disabled={action.busy}
+                onChange={(v) => patch({ skip_issues: !v })}
+              />
+              <Toggle
+                label="Feature requests"
+                hint="Process issues labeled enhancement, feature or feature request."
+                checked={!project.skip_features}
+                disabled={action.busy}
+                onChange={(v) => patch({ skip_features: !v })}
+              />
+              <Toggle
+                label="Pull requests"
+                hint="Review pull requests not made by Antline."
+                checked={!project.skip_pulls}
+                disabled={action.busy}
+                onChange={(v) => patch({ skip_pulls: !v })}
+              />
               <Field
                 label="Auto-process from"
                 hint={

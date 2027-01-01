@@ -5,16 +5,20 @@ const newer = (a: Item, b: Item) => Date.parse(a.updated_at) > Date.parse(b.upda
 
 export function upsertItem(items: Item[], next: Item): Item[] {
   const old = items.find((i) => i.id === next.id);
-  if (!old) return [...items, next];
-  return newer(old, next) ? items : items.map((i) => (i.id === next.id ? next : i));
+  if (old && newer(old, next)) return items;
+  // Sent only so that an open board can drop the card.
+  if (next.hidden) return items.filter((i) => i.id !== next.id);
+  return old ? items.map((i) => (i.id === next.id ? next : i)) : [...items, next];
 }
 
 /** The fetched list decides membership; a newer streamed copy of an item wins. */
 export function mergeList(current: Item[], fetched: Item[]): Item[] {
-  return fetched.map((f) => {
-    const old = current.find((c) => c.id === f.id);
-    return old && newer(old, f) ? old : f;
-  });
+  return fetched
+    .map((f) => {
+      const old = current.find((c) => c.id === f.id);
+      return old && newer(old, f) ? old : f;
+    })
+    .filter((i) => !i.hidden);
 }
 
 export const LOG_LIMIT = 2000;

@@ -56,6 +56,7 @@ type Item struct {
 	Progress       *Progress       `json:"progress"`   // null without planned tasks
 	CreatedAt      time.Time       `json:"created_at"` // when the card was added
 	UpdatedAt      time.Time       `json:"updated_at"`
+	Hidden         bool            `json:"hidden"` // switched off: the board drops it
 }
 
 type RunAgent struct {
@@ -190,13 +191,14 @@ func currentAgent(i domain.Item, tasks []domain.Task) uint {
 }
 
 type projectData struct {
+	project  domain.Project
 	fullName string
 	agents   []domain.Agent
 }
 
 func (a *App) projectData(ctx context.Context, p domain.Project) (projectData, error) {
 	agents, err := a.Store.Agents(ctx, p.ID)
-	return projectData{fullName: p.FullName, agents: agents}, err
+	return projectData{project: p, fullName: p.FullName, agents: agents}, err
 }
 
 // card builds the board view of an item with its tasks and runs.
@@ -335,6 +337,7 @@ func (a *App) Items(ctx context.Context, userID, projectID uint, changedSince ti
 		if err != nil {
 			return nil, err
 		}
+		v.Hidden = p.project.Hidden(&i)
 		out = append(out, v)
 	}
 	return out, nil

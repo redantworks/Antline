@@ -48,6 +48,9 @@ type ProjectPatch struct {
 	DailyTaskLimit       *int                `json:"daily_task_limit"`
 	DailyBudgetUSD       *float64            `json:"daily_budget_usd"`
 	Paused               *bool               `json:"paused"`
+	SkipIssues           *bool               `json:"skip_issues"`
+	SkipFeatures         *bool               `json:"skip_features"`
+	SkipPulls            *bool               `json:"skip_pulls"`
 }
 
 // teamReady reports an enabled orchestrator and implementer (PRD section 6).
@@ -219,6 +222,9 @@ func (a *App) applyPatch(ctx context.Context, p *domain.Project, in ProjectPatch
 	set(&p.DailyTaskLimit, in.DailyTaskLimit)
 	set(&p.DailyBudgetUSD, in.DailyBudgetUSD)
 	set(&p.Paused, in.Paused)
+	set(&p.SkipIssues, in.SkipIssues)
+	set(&p.SkipFeatures, in.SkipFeatures)
+	set(&p.SkipPulls, in.SkipPulls)
 
 	if p.AutoProcessFrom != domain.AutoProcessCollaborators && p.AutoProcessFrom != domain.AutoProcessEveryone {
 		return invalid("auto_process_from must be collaborators or everyone")

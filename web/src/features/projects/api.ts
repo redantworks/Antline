@@ -12,6 +12,9 @@ export type ProjectPatch = Partial<
     | "daily_task_limit"
     | "daily_budget_usd"
     | "paused"
+    | "skip_issues"
+    | "skip_features"
+    | "skip_pulls"
   >
 >;
 

@@ -14,7 +14,7 @@ import (
 const stateClosed = "closed"
 
 func autoAllowed(p *domain.Project, it *domain.Item) bool {
-	return it.ManualColumnID == nil &&
+	return it.ManualColumnID == nil && !p.SwitchedOff(it) &&
 		(p.AutoProcessFrom == domain.AutoProcessEveryone || it.Snapshot.AuthorIsCollaborator)
 }
 

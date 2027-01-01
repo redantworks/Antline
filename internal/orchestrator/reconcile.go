@@ -102,7 +102,7 @@ func (s *service) reconcileProject(ctx context.Context, p *domain.Project) error
 // startHeld starts a todo card that was waiting for a usable team.
 func (s *service) startHeld(ctx context.Context, itemID uint) error {
 	return s.mutate(ctx, itemID, func(tx repository.Store, it *domain.Item, p *domain.Project) error {
-		if it.Status != domain.StatusTodo || it.ManualColumnID != nil || (!autoAllowed(p, it) && it.Reason != reasonNoTeam) {
+		if it.Status != domain.StatusTodo || it.ManualColumnID != nil || p.SwitchedOff(it) || (!autoAllowed(p, it) && it.Reason != reasonNoTeam) {
 			return nil
 		}
 		return s.start(ctx, tx, it, p)

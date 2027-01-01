@@ -18,6 +18,21 @@ describe("board updates", () => {
     expect(upsertItem([], card(1, "2026-01-01T00:00:00Z"))).toHaveLength(1);
     expect(mergeList([card(1, "2026-01-01T00:00:00Z")], [])).toEqual([]);
   });
+
+  test("Given a card that became hidden, then it leaves the board", () => {
+    const shown = [card(1, "2026-01-01T00:00:00Z")];
+    const hidden = { ...card(1, "2026-01-02T00:00:00Z"), hidden: true };
+    expect(upsertItem(shown, hidden)).toEqual([]);
+    expect(upsertItem([], hidden)).toEqual([]);
+    expect(mergeList(shown, [hidden])).toEqual([]);
+  });
+
+  test("Given an older hidden copy, then the newer card stays", () => {
+    const shown = [card(1, "2026-01-02T00:00:00Z")];
+    const stale = { ...card(1, "2026-01-01T00:00:00Z"), hidden: true };
+    expect(upsertItem(shown, stale)).toEqual(shown);
+    expect(mergeList(shown, [stale])).toEqual(shown);
+  });
 });
 
 describe("run log", () => {
