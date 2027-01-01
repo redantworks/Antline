@@ -29,6 +29,10 @@ export default {
         done: { DEFAULT: c("done"), soft: c("done-soft"), ink: c("done-ink") },
         agent: { DEFAULT: c("agent"), soft: c("agent-soft"), ink: c("agent-ink") },
       },
+      boxShadow: {
+        lift: "0 1px 1px hsl(var(--shadow) / 0.25), 0 0 1px hsl(var(--shadow) / 0.3)",
+        "lift-hover": "0 3px 5px -1px hsl(var(--shadow) / 0.25), 0 0 1px hsl(var(--shadow) / 0.3)",
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",

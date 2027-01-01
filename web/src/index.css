@@ -9,6 +9,7 @@
     --background: 30 33% 98%;
     --foreground: 222 47% 14%;
     --card: 0 0% 100%;
+    --shadow: 218 77% 15%;
     --muted: 220 22% 96%;
     --muted-foreground: 220 13% 40%;
     --primary: 17 90% 40%;
@@ -47,6 +48,7 @@
     --background: 222 40% 8%;
     --foreground: 214 32% 94%;
     --card: 222 35% 11%;
+    --shadow: 222 60% 2%;
     --muted: 220 28% 16%;
     --muted-foreground: 217 18% 70%;
     --primary: 22 95% 56%;

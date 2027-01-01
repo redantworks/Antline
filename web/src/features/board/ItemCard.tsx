@@ -74,7 +74,7 @@ export function ItemCard(props: {
         if (window.getSelection()?.toString()) return;
         navigate(`/items/${item.id}`, { state: openState(location) });
       }}
-      className={cn("cursor-pointer", props.draggable && "cursor-grab")}
+      className={cn("cursor-pointer shadow-lift transition-[box-shadow,transform] duration-200 ease-out hover:shadow-lift-hover motion-safe:hover:-translate-y-0.5", props.draggable && "cursor-grab")}
     >
       <CardHeader className="gap-1 p-3 pb-2">
         <CardTitle className="text-sm font-semibold leading-snug">

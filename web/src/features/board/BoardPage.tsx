@@ -122,7 +122,7 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
                 <Badge variant="outline" className="bg-card">{matching.length}</Badge>
               </h2>
               <ScrollArea className="min-h-0 flex-1">
-                <div className="flex flex-col gap-2 p-0.5 pr-2">
+                <div className="flex flex-col gap-2 p-1 pr-2">
                   {cards.map((card) => (
                     <div
                       key={card.id}
