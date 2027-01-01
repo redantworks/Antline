@@ -35,10 +35,12 @@ func itemData(it *domain.Item) [][2]string {
 const (
 	planTask = "Read the repository and the issue below. Do not change anything. Classify the issue as " +
 		"bug, feature, question, or unclear. For a bug or feature give 1 to 5 ordered tasks. For a " +
-		"question or unclear issue give no tasks and a reply draft. Answer with JSON matching this schema:\n" +
+		"question or unclear issue give no tasks and a reply draft. Every task must change files and check " +
+		"its own change. The harness commits, pushes and opens the pull request, so never add a task only " +
+		"to run checks, push or open a pull request. Answer with JSON matching this schema:\n" +
 		planSchema
-	implementTask = "Implement the task below in this repository. Do not commit and do not touch .github/workflows " +
-		"or .github/actions."
+	implementTask = "Implement the task below in this repository. Do not commit, push or open a pull request, " +
+		"and do not touch .github/workflows or .github/actions."
 	reviewTask = "Review the change below. Do not change anything. Report whether it is correct and safe " +
 		"to merge. Answer with JSON matching this schema:\n" + verdictSchema
 )

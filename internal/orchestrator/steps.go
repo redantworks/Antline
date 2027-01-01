@@ -137,9 +137,66 @@ func (s *service) implement(ctx context.Context, j *job) error {
 		return s.abort(ctx, j, err)
 	}
 	if err := s.checkPatch(ctx, j, base, res.Patch, nil); err != nil {
+		if errors.Is(err, workspace.ErrEmptyPatch) {
+			return s.closePlan(ctx, j, err)
+		}
 		return s.abort(ctx, j, err)
 	}
 	return s.verifyAndPush(ctx, j, base, true)
+}
+
+// closePlan accepts an empty patch from the last planned task, which may only
+// check what earlier tasks of the plan pushed. Anywhere else the task has failed.
+func (s *service) closePlan(ctx context.Context, j *job, empty error) error {
+	ok, err := s.onlyChecks(ctx, j)
+	if err != nil {
+		return s.abort(ctx, j, err)
+	}
+	if !ok {
+		return s.abort(ctx, j, empty)
+	}
+	unlock, err := s.Store.LockProject(ctx, j.proj.ID)
+	if err != nil {
+		return s.abort(ctx, j, err)
+	}
+	defer unlock()
+	stop, err := s.canceled(ctx, j.task)
+	if err != nil {
+		return s.abort(ctx, j, err)
+	}
+	if stop {
+		return s.abort(ctx, j, errJobCanceled)
+	}
+	// Saved first: after a restart the task is delivered without the agent.
+	j.task.HeadSHA = j.item.HeadSHA
+	err = s.mutate(context.WithoutCancel(ctx), j.item.ID,
+		func(tx repository.Store, _ *domain.Item, _ *domain.Project) error {
+			return tx.SaveTask(ctx, j.task)
+		})
+	if err != nil {
+		return s.abort(ctx, j, err)
+	}
+	return s.deliver(ctx, j)
+}
+
+// onlyChecks reports whether the task is the last of its plan, never failed
+// verification, and follows a task that pushed the current head.
+func (s *service) onlyChecks(ctx context.Context, j *job) (bool, error) {
+	if j.item.PRNumber != 0 || j.item.HeadSHA == "" {
+		return false, nil
+	}
+	plan, planSeq, err := s.currentPlan(ctx, j.item.ID)
+	if err != nil || j.task.Seq-planSeq != len(plan.Tasks) {
+		return false, err
+	}
+	runs, err := s.Store.Runs(ctx, j.task.ID)
+	if err != nil || slices.ContainsFunc(runs, func(r domain.Run) bool { return !passed(r.Result.Checks) }) {
+		return false, err
+	}
+	tasks, err := s.Store.Tasks(ctx, j.item.ID)
+	return slices.ContainsFunc(tasks, func(t domain.Task) bool {
+		return t.Seq > planSeq && t.Seq < j.task.Seq && t.HeadSHA == j.item.HeadSHA
+	}), err
 }
 
 func failures(checks []domain.CheckResult) string {

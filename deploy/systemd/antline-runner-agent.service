@@ -45,7 +45,9 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=no
 ProtectClock=yes
-ProtectHostname=yes
+# Off: the agy command sandbox calls sethostname, which ProtectHostname=yes
+# denies. The unit has no capability to rename the host itself.
+ProtectHostname=no
 ProtectProc=invisible
 LockPersonality=yes
 RestrictRealtime=yes
