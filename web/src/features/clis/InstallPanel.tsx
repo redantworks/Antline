@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { Download } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Confirm, ErrorAlert } from "@/components/common";
 import { installCli, scanClis } from "@/features/clis/api";
-import { canInstall, installNotice, installSource, type InstallReport } from "@/features/clis/install";
+import { canInstall, canUpdate, installNotice, installSource, type InstallReport } from "@/features/clis/install";
 import { useAction } from "@/lib/hooks";
 import type { CLI, CLIInstall } from "@/lib/types";
 
@@ -52,8 +52,12 @@ export function InstallPanel(props: {
     </Alert>
   );
   if (!install) return alert;
-  const offered = canInstall(cli, install);
-  if (cli.status !== "not_installed" && !running) return null;
+  const update = canUpdate(cli, install);
+  const offered = update || canInstall(cli, install);
+  const failed = install.state === "failed" && !!install.installed;
+  const rescanning = scan.busy || !!scan.error;
+  if (cli.status !== "not_installed" && !running && !update && !failed && !rescanning) return null;
+  const verb = update ? "Update" : "Install";
 
   return (
     <div className="flex flex-col gap-2">
@@ -61,7 +65,7 @@ export function InstallPanel(props: {
       {alert}
       {install.state === "failed" && (
         <Alert variant="destructive">
-          <AlertTitle>Install failed</AlertTitle>
+          <AlertTitle>{verb} failed</AlertTitle>
           <AlertDescription className="break-all">{install.error}</AlertDescription>
         </Alert>
       )}
@@ -78,13 +82,13 @@ export function InstallPanel(props: {
         <Confirm
           trigger={
             <Button size="sm" className="self-start" disabled={start.busy}>
-              <Download aria-hidden />
-              Install
+              {update ? <RefreshCw aria-hidden /> : <Download aria-hidden />}
+              {update ? `Update to ${install.version}` : "Install"}
             </Button>
           }
-          title={`Install ${cli.name}?`}
+          title={`${verb} ${cli.name}?`}
           description={installSource(install)}
-          action="Install"
+          action={verb}
           onConfirm={() =>
             void start.run(async () => {
               await installCli(cli.name);

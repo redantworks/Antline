@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canInstall, installNotice, installSource } from "./install";
+import { canInstall, canUpdate, installNotice, installSource } from "./install";
 import type { CLI, CLIInstall } from "@/lib/types";
 
 const cli = { name: "codex", status: "not_installed", manual_path: "" } as CLI;
@@ -52,4 +52,23 @@ test("Given it was installed but is not detected, then it says so", () => {
 test("Given a detected CLI or an offered install, then there is no notice", () => {
   expect(installNotice({ ...cli, status: "ready" }, { available: false, clis: [] }, null)).toBeNull();
   expect(installNotice(cli, report, null)).toBeNull();
+});
+
+const managed = { ...cli, status: "ready" as const, version: "codex-cli 0.9" };
+const newer = { ...recipe, installed: "0.9", state: "idle" as const };
+
+test("Given an older managed version in use, then Update is offered", () => {
+  expect(canUpdate(managed, newer)).toBe(true);
+  expect(canUpdate(managed, { ...newer, state: "failed" })).toBe(true);
+});
+
+test("Given nothing to update, or an update that would not take effect, then it is not", () => {
+  expect(canUpdate(managed, { ...newer, installed: "1.0" })).toBe(false);
+  expect(canUpdate(managed, { ...newer, installed: "" })).toBe(false);
+  expect(canUpdate(managed, { ...newer, supported: false })).toBe(false);
+  expect(canUpdate(managed, { ...newer, state: "running" })).toBe(false);
+  expect(canUpdate({ ...managed, manual_path: "/x/codex" }, newer)).toBe(false);
+  expect(canUpdate({ ...managed, version: "codex-cli 2.0" }, newer)).toBe(false);
+  expect(canUpdate({ ...managed, status: "not_installed" }, newer)).toBe(false);
+  expect(canUpdate(managed, undefined)).toBe(false);
 });

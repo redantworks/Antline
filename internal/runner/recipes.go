@@ -58,13 +58,13 @@ var recipes = map[domain.CLIName]recipe{
 		// The registry tarball of the platform package is unpacked directly, so
 		// no package manager and no install script runs. The baseline x64 build
 		// also runs on processors without AVX2.
-		version: "2.5.1", bin: "opencode", archive: true, member: "package/bin/opencode",
+		version: "2.7.0", bin: "opencode", archive: true, member: "package/bin/opencode",
 		source:       "https://opencode.ai/docs/",
 		manual:       "curl -fsSL https://opencode.ai/v2/install | bash",
 		verification: "SHA-512 integrity published by the npm registry",
 		artifacts: map[string]artifact{
-			"amd64": {openURL + "cli-linux-x64-baseline/-/cli-linux-x64-baseline-2.5.1.tgz", 133651885, "sha512:271c5fba955bec4f57c16464bcbf17332f75f28d0db810f2a199c481a05ba63acd88e1baaf1e3e40dcb235bfa241b151c2e34818d2c20d5ceb4fab1543af02be"},
-			"arm64": {openURL + "cli-linux-arm64/-/cli-linux-arm64-2.5.1.tgz", 131421417, "sha512:d8267457415de5b7b80752be7a1f41f1421283e2f189f5e5c2c88e306082819b3061ea95acf2eeed76d7034f96624fec0000bab327547abf18271a04249c0ca4"},
+			"amd64": {openURL + "cli-linux-x64-baseline/-/cli-linux-x64-baseline-2.7.0.tgz", 130516321, "sha512:562fba10e15ff0b79b9191cec1fd46c96e0510316af4727ff819fd82763d99ee84a954fb5f550a1c45bbe8ede1efe52281f4e9c657fcdebd07c1d1cf70468a43"},
+			"arm64": {openURL + "cli-linux-arm64/-/cli-linux-arm64-2.7.0.tgz", 128285326, "sha512:781bca7009c4016446afe6526a7c7bb4f9255abb66bcfe6a8e158b306ad478b9b7ba1d755941c9ca3c977fb9b6094d954b85b01fdcc8469cb3c94e3a921aa727"},
 		},
 	},
 	domain.CLIMuse: {

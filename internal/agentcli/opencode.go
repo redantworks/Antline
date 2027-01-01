@@ -25,7 +25,8 @@ type openCode struct {
 }
 
 // environ disables project config. The variable is undocumented (found in the
-// 2.5.1 binary): re-run the M1 isolation check after every OpenCode upgrade.
+// 2.5.1 binary, re-checked on 2.7.0): re-run the M1 isolation check after every
+// OpenCode upgrade.
 func (o *openCode) environ(extra ...string) []string {
 	return o.env(append([]string{"OPENCODE_DISABLE_PROJECT_CONFIG=1"}, extra...)...)
 }

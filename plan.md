@@ -640,3 +640,31 @@ Tests first:
 
 Check during work: dashboard counts, and a board that is already open (the event
 stream only adds and updates cards).
+
+## Proposed: Update button for managed agent CLIs (awaiting approval)
+
+Show "Update to <version>" on the CLIs page when the version the installer put
+in place differs from the pinned recipe. Recipes stay pinned by size and digest:
+no "latest" lookup and no automatic update.
+
+Shown only when all hold:
+- the installer has a managed version (`installed`) and a recipe for the platform;
+- `installed` differs from the recipe `version`;
+- no manual path is set, and the detected CLI version contains `installed`
+  (a hand-installed CLI earlier on `PATH` would hide the update);
+- no install of that CLI is running.
+
+The existing install endpoint already replaces a version with one rename, keeps
+the previous one for running jobs, and rescans afterwards. No server change.
+
+Impact map:
+- `web/src/features/clis/install.ts`: `canUpdate(cli, install)`.
+- `web/src/features/clis/InstallPanel.tsx`: the button with a `Confirm` dialog;
+  progress, log and failure show for a detected CLI too.
+- `web/src/features/clis/install.test.ts`: written first.
+
+Tests: shown for an older managed version; hidden when equal, not managed, not
+supported, manual path set, another version detected, or an install is running.
+
+Not included: raising recipe versions. The button appears only after a recipe is
+raised (new URL, size and digest from the vendor) and deployed.

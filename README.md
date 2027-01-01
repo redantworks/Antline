@@ -278,8 +278,9 @@ bug fixer or feature builder, never orchestrator or reviewer.
 **Install**. The installer service downloads the pinned release from the vendor,
 verifies its size and checksum, and installs it in `/opt/antline/cli`, which
 only its own user can write. It runs no install script. Versions are fixed per
-Antline release (linux amd64 and arm64; sources in TECH_SPEC section 1); there
-is no upgrade or uninstall button. Downloads are 125 to 600 MB. A manual path
+Antline release (linux amd64 and arm64; sources in TECH_SPEC section 1). When a
+release raises a version, **Update to** appears on a CLI the installer put in
+place; there is no uninstall button. Downloads are 125 to 600 MB. A manual path
 set for a CLI takes precedence, so clear it first. Check each vendor's license
 and terms.
 

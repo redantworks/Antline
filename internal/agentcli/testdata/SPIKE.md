@@ -68,6 +68,11 @@ job path or a parent would apply), `--ignore-user-config`, project `.rules` file
 Neither variable is in `--help`; they were found in the binary. Pin the version and keep this as a
 regression test. Not tested: `.claude/` and `AGENTS.md` compatibility loading.
 
+Re-checked on 2.7.0 (linux x64 baseline, empty HOME): the control loaded the MCP server and both
+plugin directories, `OPENCODE_DISABLE_PROJECT_CONFIG=1` loaded none. The read-only permission config
+offered only `glob`, `grep` and `read` and wrote no file. Not re-checked: stored logins, `auth import`,
+the expired-login shape.
+
 ### Muse
 
 `muse exec --provider echo --json --approval-mode never --workspace <repo> "say hi"` (echo spends no quota)

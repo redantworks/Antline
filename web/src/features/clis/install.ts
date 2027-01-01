@@ -44,6 +44,14 @@ export function canInstall(cli: CLI, install: CLIInstall | undefined): boolean {
   return cli.status === "not_installed" && !cli.manual_path && !!install?.supported;
 }
 
+/** Update replaces the installer's own version with the pinned one. It is not
+ * offered when another copy is the one detected, because that copy would stay. */
+export function canUpdate(cli: CLI, install: CLIInstall | undefined): boolean {
+  if (!install?.supported || !install.installed || install.state === "running") return false;
+  if (cli.status === "not_installed" || cli.manual_path) return false;
+  return install.installed !== install.version && cli.version.includes(install.installed);
+}
+
 export function installSource(install: CLIInstall): string {
   return `${install.name} ${install.version} is downloaded from ${install.download} and checked against a pinned ${install.verification}. Vendor documentation: ${install.source}. It applies to every account on this server.`;
 }
