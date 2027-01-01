@@ -1,3 +1,5 @@
+import animate from "tailwindcss-animate";
+
 // Every colour is a token from src/index.css, so both themes stay in one place.
 const c = (name) => `hsl(var(--${name}) / <alpha-value>)`;
 
@@ -40,5 +42,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [animate],
 };

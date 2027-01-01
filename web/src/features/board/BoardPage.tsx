@@ -70,17 +70,26 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
   const dragged = useRef<number | null>(null);
   const query = useSearchParams()[0].get("q") ?? "";
   const [allDone, setAllDone] = useState(false);
+  const [over, setOver] = useState<number | null>(null);
 
   if (!columns.data || !items) return <Loading error={columns.error ?? itemsError} />;
   const layout = columns.data;
   const names = new Map(projects.map((p) => [p.id, p.full_name]));
 
-  const drop = (column: Column) => {
+  // undefined: the dragged card cannot be dropped on this column.
+  const targetIn = (column: Column) => {
     const card = items.find((i) => i.id === dragged.current);
-    dragged.current = null;
-    if (!card || projectId === null) return;
+    if (!card || projectId === null) return undefined;
     const manual_column_id = dropTarget(card, column, layout);
-    if (manual_column_id === undefined) return;
+    return manual_column_id === undefined ? undefined : { card, manual_column_id };
+  };
+
+  const drop = (column: Column) => {
+    const target = targetIn(column);
+    dragged.current = null;
+    setOver(null);
+    if (!target) return;
+    const { card, manual_column_id } = target;
     void action.run(async () => apply(await patchItem(card.id, { manual_column_id })));
   };
 
@@ -109,8 +118,16 @@ function Board({ projectId, projects }: { projectId: number | null; projects: Pr
               className={cn(
                 "flex min-h-0 snap-start flex-col gap-2 rounded-xl p-2",
                 tone?.soft ?? "bg-muted",
+                over === column.id && "ring-2 ring-inset ring-ring",
               )}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(targetIn(column) ? column.id : null);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+              }}
+              onDragEnd={() => setOver(null)}
               onDrop={(e) => {
                 e.preventDefault();
                 drop(column);

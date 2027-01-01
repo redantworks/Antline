@@ -66,6 +66,14 @@ export function ItemCard(props: {
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", String(item.id));
         e.dataTransfer.effectAllowed = "move";
+        // The browser snapshots the drag image now: tilt the card for that one frame.
+        const card = e.currentTarget;
+        card.style.transition = "none";
+        card.style.rotate = "3deg";
+        requestAnimationFrame(() => {
+          card.style.rotate = "";
+          card.style.transition = "";
+        });
       }}
       onClick={(e) => {
         const target = e.target as Element;

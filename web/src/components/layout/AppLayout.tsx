@@ -141,7 +141,8 @@ export function AppLayout() {
             <AccountSheet />
           </div>
         </header>
-        <main className="min-w-0 flex-1 p-4 lg:p-8">
+        {/* Each page fades in when it mounts. */}
+        <main className="min-w-0 flex-1 p-4 lg:p-8 motion-safe:[&>*]:animate-in motion-safe:[&>*]:fade-in-0 motion-safe:[&>*]:duration-200">
           <Outlet />
         </main>
       </div>

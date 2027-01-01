@@ -238,7 +238,7 @@ function NeedsYou({ items, names }: { items: Item[]; names: Map<number, string> 
     <>
       <ul className="flex flex-col gap-3">
         {newest.slice(0, LIST).map((i) => (
-          <li key={i.id} className="flex items-center gap-3">
+          <li key={i.id} className="-mx-2 rounded-lg px-2 py-1 transition-colors hover:bg-muted/50 flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-needs-soft text-needs-ink">
               <Hand className="size-4" aria-hidden />
             </span>
@@ -270,7 +270,7 @@ function AgentList({ agents, items }: { agents: Agent[]; items: Item[] }) {
         {agents.slice(0, LIST).map((a) => {
           const open = items.filter((i) => i.agent?.id === a.id && i.status !== "done").length;
           return (
-            <li key={a.id} className="flex items-center gap-3">
+            <li key={a.id} className="-mx-2 rounded-lg px-2 py-1 transition-colors hover:bg-muted/50 flex items-center gap-3">
               <Avatar className="size-9" aria-hidden>
                 <AvatarFallback className="bg-agent-soft text-agent-ink">
                   {initials(a.name)}
@@ -309,7 +309,7 @@ function RecentActivity({ projects }: { projects: Project[] }) {
       ) : (
         <ul className="flex flex-col gap-3">
           {activity.data.entries.map((e) => (
-            <li key={e.id} className="flex flex-col">
+            <li key={e.id} className="-mx-2 rounded-lg px-2 py-1 transition-colors hover:bg-muted/50 flex flex-col">
               <span className="text-sm font-medium">{label(e.action.replaceAll(".", " "))}</span>
               <span className="break-words text-xs text-muted-foreground">
                 {[names.get(e.project_id), e.target, time(e.created_at)].filter(Boolean).join(" · ")}
@@ -371,11 +371,11 @@ function Preview({ items }: { items: Item[] }) {
 
 function PreviewCard({ item }: { item: Item }) {
   return (
-    <Card className="rounded-lg">
+    <Card className="relative rounded-lg shadow-lift transition-[box-shadow,transform] duration-150 ease-out hover:shadow-lift-hover motion-safe:hover:-translate-y-0.5">
       <CardContent className="flex flex-col items-start gap-2 p-3">
         <CardLink
           itemId={item.id}
-          className="line-clamp-2 break-words text-sm font-medium hover:underline"
+          className="line-clamp-2 break-words text-sm font-medium after:absolute after:inset-0 hover:underline"
         >
           {item.title || "(no title)"}
         </CardLink>

@@ -576,3 +576,26 @@ Delivery, each with tests from the spec, then an independent review:
 
 Risk: a merge brings in workflow files already on the default branch; GitHub may
 refuse the push without the `workflows` permission. Then the card goes to Needs You.
+
+## UI motion (Trello-like), proposed, awaiting approval
+
+Finding: the shadcn dialog, alert-dialog, sheet, dropdown and select use
+`animate-in`/`fade-*`/`zoom-*`/`slide-*` classes, but `tailwindcss-animate` is not
+installed, so none of them animate.
+
+Timing: 100 ms press, 150 ms hover, 200 ms exit, 250 ms enter (Atlassian motion
+scale). Movement only under `motion-safe:`. No raw colors, no manual `dark:`.
+
+Delivery, each under 200 changed lines:
+1. Overlays: add `tailwindcss-animate` (new dependency) in `web/package.json`,
+   `web/bun.lock`, `web/tailwind.config.js`. Check reduced motion for overlays.
+2. Sidebar and buttons: `components/ui/button.tsx` (press scale, `nav` variant),
+   `components/layout/AppLayout.tsx` (icon nudge on hover).
+3. Dashboard and lists: `features/dashboard/DashboardPage.tsx` (row hover, lift on
+   clickable preview cards only, entrance fade), `components/ui/card.tsx` unchanged.
+4. Board drag: `features/board/ItemCard.tsx` (tilted drag image),
+   `features/board/BoardPage.tsx` (column highlight on drag over).
+5. Other pages (project, agents, CLIs, activity, settings): entrance fade and row
+   hover, reusing the classes from step 3.
+
+Verify: `bun run build`, `bun test`, aislop scan, and a browser check in both themes.
