@@ -128,6 +128,7 @@ func newApp(cfg *config.Config, store repository.Store) (*usecase.App, error) {
 	}
 	return &usecase.App{
 		Store: s.store, GitHub: s.github, Agents: s.agents, Box: s.box,
+		Notifier:     usecase.NewNotifier(s.store, s.box, cfg.FrontendURL),
 		Installer:    runner.NewInstallerClient(config.InstallSocket(cfg.RunDir)),
 		Orchestrator: orchestrator.New(s.deps), Mirrors: s.deps.Mirrors, FrontendURL: cfg.FrontendURL,
 	}, nil

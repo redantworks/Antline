@@ -52,6 +52,7 @@ func newWorker(cfg *config.Config, s services) *usecase.Worker {
 	return &usecase.Worker{
 		Store: s.store, Orchestrator: orchestrator.New(deps), GitHub: s.github,
 		Agents: s.agents, Verify: deps.Verify, Poll: github.Poll, Every: usecase.DefaultIntervals,
+		Notifier: usecase.NewNotifier(s.store, s.box, cfg.FrontendURL),
 	}
 }
 

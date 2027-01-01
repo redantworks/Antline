@@ -43,6 +43,8 @@ type Worker struct {
 	// Poll is github.Poll; tests replace it.
 	Poll  func(context.Context, github.Client, uint, github.Ref, time.Time, string, github.Sink) (time.Time, string, error)
 	Every Intervals
+	// Notifier is optional.
+	Notifier *Notifier
 
 	tasks sync.WaitGroup
 	// limited holds rate-limit resets by installation; only the poll loop uses it.
@@ -55,17 +57,23 @@ func logError(op string, err error) {
 
 // Run works until ctx is canceled, then stops the running jobs.
 func (w *Worker) Run(ctx context.Context) error {
-	var loops sync.WaitGroup
-	for _, l := range []struct {
+	type loop struct {
 		interval time.Duration
 		fn       func(context.Context)
-	}{
+	}
+	all := []loop{
 		{w.Every.Claim, w.claim},
 		{w.Every.Reconcile, w.reconcile},
 		{w.Every.Poll, w.pollAll},
 		{w.Every.Scan, w.scan},
 		{w.Every.Prune, w.prune},
-	} {
+	}
+	if w.Notifier != nil {
+		// Their own loops: a slow receiver must not hold up the work.
+		all = append(all, loop{notifyEvery, w.notifyCards}, loop{versionEvery, w.notifyVersions})
+	}
+	var loops sync.WaitGroup
+	for _, l := range all {
 		loops.Go(func() { every(ctx, l.interval, l.fn) })
 	}
 	loops.Wait()
@@ -90,6 +98,23 @@ func every(ctx context.Context, interval time.Duration, fn func(context.Context)
 		case <-ctx.Done():
 		case <-t.C:
 		}
+	}
+}
+
+const (
+	notifyEvery  = 10 * time.Second
+	versionEvery = 24 * time.Hour
+)
+
+func (w *Worker) notifyCards(ctx context.Context) {
+	if err := w.Notifier.Cards(ctx); err != nil {
+		logError("notify", err)
+	}
+}
+
+func (w *Worker) notifyVersions(ctx context.Context) {
+	if err := w.Notifier.CLIVersions(ctx); err != nil {
+		logError("cli versions", err)
 	}
 }
 

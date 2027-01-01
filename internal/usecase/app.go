@@ -37,6 +37,7 @@ type App struct {
 	Orchestrator orchestrator.Service
 	Mirrors      workspace.Mirrors
 	Box          *secretbox.Box
+	Notifier     *Notifier
 	Installer    runner.InstallerClient
 	InstallPoll  time.Duration // how often a running install is checked; 0 = 2s
 	FrontendURL  string        // public base URL, used in the GitHub App manifest

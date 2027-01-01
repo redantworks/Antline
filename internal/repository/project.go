@@ -58,6 +58,8 @@ func (s *store) DeleteProject(ctx context.Context, id uint) error {
 			"DELETE FROM run_events WHERE run_id IN (SELECT id FROM runs WHERE task_id IN (" + tasks + "))",
 			"DELETE FROM runs WHERE task_id IN (" + tasks + ")",
 			"DELETE FROM tasks WHERE item_id IN (SELECT id FROM items WHERE project_id = ?)",
+			"DELETE FROM notifications WHERE link IN (SELECT '/items/' || id FROM items WHERE project_id = ?)",
+			"DELETE FROM notification_marks WHERE item_id IN (SELECT id FROM items WHERE project_id = ?)",
 			"DELETE FROM items WHERE project_id = ?",
 			"DELETE FROM agents WHERE project_id = ?",
 			"DELETE FROM board_columns WHERE project_id = ?",

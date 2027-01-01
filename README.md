@@ -269,6 +269,15 @@ Adding a project is two steps: organization, then repository.
 A database created by an unreleased build of Antline has a required
 `github_connections.installation_id` column; recreate it or drop that column.
 
+## Notifications
+
+The bell in the header lists cards that need a person, are ready to merge or are
+done, and newer agent CLI releases (checked once a day; nothing is installed).
+Settings can also send them to Telegram or to a webhook with your own headers and
+body. Tokens, the webhook URL and header values are stored sealed and never shown
+again. The webhook may point to a private network address, so every allowed user
+can make the server send requests there.
+
 ## Agent CLIs
 
 `claude`, `codex`, `opencode`, `muse`, and `agy` (Antigravity). Only `agy` lacks a read-only mode: it can only be a

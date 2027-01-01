@@ -33,6 +33,7 @@ func NewDB(dsn string, debug bool) (*gorm.DB, error) {
 			&domain.BoardColumn{}, &domain.CLI{}, &domain.Agent{}, &domain.Item{},
 			&domain.Task{}, &domain.Run{}, &domain.RunEvent{}, &domain.Secret{},
 			&domain.AuditLog{}, &domain.UserSettings{},
+			&domain.Notification{}, &domain.NotificationMark{},
 		)
 	})
 	if err != nil {

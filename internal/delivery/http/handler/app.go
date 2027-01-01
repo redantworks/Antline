@@ -85,6 +85,11 @@ func (h *AppHandler) Routes(r chi.Router) {
 	r.Patch("/settings", h.updateSettings)
 	r.Post("/settings/pause", h.pause)
 	r.Get("/activity", h.activity)
+	r.Get("/notifications", h.notifications)
+	r.Post("/notifications/read", h.readNotifications)
+	r.Get("/settings/notifications", h.notifyConfig)
+	r.Put("/settings/notifications", h.saveNotifyConfig)
+	r.Post("/settings/notifications/test", h.testNotify)
 }
 
 // userID is the signed-in user; Authenticate guarantees the claims.

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/sheet";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { AccountSheet } from "@/components/layout/AccountSheet";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: Home, end: true },
@@ -137,6 +138,7 @@ export function AppLayout() {
           </Sheet>
           <CardSearch />
           <div className="ml-auto flex items-center gap-2">
+            <NotificationBell />
             <ThemeSelect />
             <AccountSheet />
           </div>

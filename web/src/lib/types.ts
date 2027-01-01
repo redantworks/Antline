@@ -172,6 +172,38 @@ export const loginSession = obj({
 });
 export const cliTest = obj({ ok: bool, output: str, duration_ms: num });
 export const settings = obj({ paused: bool, daily_task_limit: num, daily_budget_usd: num });
+const notifyEvent = oneOf("needs_human", "ready", "done", "cli_update");
+export const notificationList = obj({
+  items: arr(
+    obj({
+      id: num,
+      event: notifyEvent,
+      title: str,
+      message: str,
+      link: str,
+      read: bool,
+      created_at: str,
+    }),
+  ),
+  unread: num,
+});
+export const notifyView = obj({
+  telegram: obj({
+    enabled: bool,
+    token_set: bool,
+    chat_id: str,
+    events: arr(notifyEvent),
+    last_error: str,
+  }),
+  webhook: obj({
+    enabled: bool,
+    url_host: str,
+    headers: arr(obj({ name: str })),
+    body: str,
+    events: arr(notifyEvent),
+    last_error: str,
+  }),
+});
 export const activityPage = obj({
   entries: arr(
     obj({
@@ -213,5 +245,8 @@ export type Run = Infer<typeof run>;
 export type CLI = Infer<typeof cli>;
 export type CLIInstall = Infer<typeof cliInstall>;
 export type Settings = Infer<typeof settings>;
+export type NotifyEvent = Infer<typeof notifyEvent>;
+export type NotifyView = Infer<typeof notifyView>;
+export type Notice = Infer<typeof notificationList>["items"][number];
 export type Activity = Infer<typeof activityPage>["entries"][number];
 export type LogEvent = Infer<typeof logEvent>;

@@ -668,3 +668,56 @@ supported, manual path set, another version detected, or an install is running.
 
 Not included: raising recipe versions. The button appears only after a recipe is
 raised (new URL, size and digest from the vendor) and deployed.
+
+## Notifications (implemented)
+
+A bell in the web app, with optional Telegram and webhook delivery. No browser
+push, no service worker, no new dependency.
+
+Events:
+- `needs_human`: a card needs a person.
+- `ready`: a pull request passed review and waits for a merge.
+- `done`: a card is done.
+- `cli_update`: an agent CLI has a newer version.
+
+Source: a worker loop (every 10 s) compares each card with the last state it
+notified (new table `notification_marks`) and writes `notifications`. The
+orchestrator and its `contract.go` are not touched. The first run only records
+the current states, so a deploy does not flood the bell. A state that lasts less
+than one interval is not reported.
+
+CLI versions: once a day the worker reads the vendors' release metadata (npm for
+OpenCode, Google and Meta manifests, Claude and Codex releases) and notifies once
+per new version. It installs nothing and changes no recipe; Update still offers
+only the pinned version.
+
+Bell: unread count, newest 50, opens the card or the CLIs page, "Mark all read".
+Uses the installed `dropdown-menu`, `badge` and `scroll-area`; polls every 15 s.
+
+Settings page, "Notifications" card, per channel an on switch, event choice and
+"Send test":
+- Telegram: bot token and chat id.
+- Webhook (POST): URL, header rows (name, value), body template with
+  `{{event}}`, `{{title}}`, `{{message}}`, `{{project}}`, `{{url}}`. Values are
+  JSON-escaped when inserted. A default JSON body is prefilled.
+
+Security:
+- Bot token, webhook URL and header values are sealed with `secretbox` and never
+  returned by the API; an empty field on save keeps the stored value.
+- Sends: 10 s timeout, 3 attempts with backoff, no redirects, response body not
+  stored or shown. Only the status or error is kept, with secrets redacted.
+- Private network addresses are allowed, so a self-hosted receiver (n8n and the
+  like) works. Every allowed user can therefore make the server POST to them.
+
+Delivery, each under 200 changed lines, tests first:
+1. Events and bell: `domain/entities.go`, `repository/` (two tables),
+   `usecase/notify.go`, `usecase/worker.go`, `delivery/http/handler/`,
+   `web/src/features/notifications/`, `AppLayout.tsx`.
+2. Telegram and webhook: `usecase/notify_send.go`, settings endpoints,
+   `web/src/features/settings/NotificationsPanel.tsx`.
+3. CLI version check: `internal/runner/latest.go` or `usecase/`, decided when
+   reading the runner boundary; `contract.go` stays unchanged.
+
+Tests: one notification per state change; none on first run; no duplicate after a
+restart; CLI version reported once; template values escaped; secrets absent from
+API responses and logs; send retries then gives up; redirect refused.

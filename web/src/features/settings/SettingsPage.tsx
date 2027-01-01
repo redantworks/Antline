@@ -3,6 +3,7 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/common";
 import { LimitsForm } from "@/components/LimitsForm";
 import { Toggle } from "@/components/Toggle";
 import { GitHubPanel } from "@/features/settings/GitHubPanel";
+import { NotificationsPanel } from "@/features/settings/NotificationsPanel";
 import { getSettings, saveLimits, setPaused } from "@/features/settings/api";
 import { useAction, useLoad } from "@/lib/hooks";
 
@@ -12,7 +13,7 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Settings" description="GitHub connection and limits across projects." />
+      <PageHeader title="Settings" description="GitHub connection, limits across projects and notifications." />
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
           <Card>
@@ -57,6 +58,7 @@ export function SettingsPage() {
           </Card>
         )}
       </div>
+      <NotificationsPanel />
     </div>
   );
 }

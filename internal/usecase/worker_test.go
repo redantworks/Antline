@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/redantworks/antline/internal/domain"
 	"github.com/redantworks/antline/internal/github"
 	"github.com/redantworks/antline/internal/orchestrator"
@@ -28,6 +30,11 @@ func must(t *testing.T, err error) {
 }
 
 func testStore(t *testing.T) repository.Store {
+	t.Helper()
+	return repository.NewStore(testDB(t))
+}
+
+func testDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -49,7 +56,7 @@ func testStore(t *testing.T) repository.Store {
 			_ = d.Close()
 		}
 	})
-	return repository.NewStore(db)
+	return db
 }
 
 func must2[T any](v T, err error) T {
